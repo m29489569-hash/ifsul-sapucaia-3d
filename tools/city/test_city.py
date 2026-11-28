@@ -22,6 +22,8 @@ from tools.city.codec import (
     MAT_CONCRETE,
     MAT_GLASS,
     MAT_GRASS,
+    MAT_METAL,
+    MAT_NEON,
     MAT_SMOOTH_PLASTIC,
     MAT_WOOD,
     PART_BLOCK,
@@ -33,7 +35,7 @@ from tools.city.codec import (
     encode_tile_b64,
 )
 from tools.city.project import calibrate_to_campus
-from tools.city.roads import build_roads
+from tools.city.roads import build_roads, build_street_furniture
 
 
 def test_codec_roundtrip_and_zstd_fcs():
@@ -278,3 +280,65 @@ def test_sync_city_map_data_generates_valid_luau_module(tmp_path):
     assert "rbxassetid://" in content
     assert "CityMapData.Roads" in content
     assert "return CityMapData" in content
+
+
+def test_crosswalks_streetlights_and_street_trees_no_overlap():
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    from tools.city.build_city import _enforce_tile_budget
+
+    campus_data = {
+        "perimeter": [[-30.0, -30.0], [30.0, -30.0], [30.0, 30.0], [-30.0, 30.0]],
+        "streets": [],
+        "driveways": [],
+    }
+    boundary = box(-300, -300, 300, 300)
+    roads = [
+        {"id": "a1", "class": "secondary", "name": "Av Norte-Sul", "is_tunnel": False, "width": 8.0, "surface": "asphalt", "geom": LineString([(100.0, -120.0), (100.0, 120.0)])},
+        {"id": "a2", "class": "residential", "name": "Rua Leste-Oeste", "is_tunnel": False, "width": 7.0, "surface": "asphalt", "geom": LineString([(40.0, 0.0), (160.0, 0.0)])},
+        # Via nao pavimentada e segmento curto nao devem gerar faixas nem postes
+        {"id": "a3", "class": "track", "name": "Estrada Terra", "is_tunnel": False, "width": 5.0, "surface": "dirt", "geom": LineString([(-150.0, -100.0), (-150.0, 100.0)])},
+    ]
+    rout = build_roads(roads, boundary, campus_data)
+    xwalk_bars = [
+        p for p in rout.parts
+        if p.category == CAT_ROADS
+        and p.material == MAT_SMOOTH_PLASTIC
+        and (p.flags & FLAG_DETAIL)
+        and (p.r, p.g, p.b) == (245, 245, 240)
+    ]
+    assert rout.stats["crosswalk_bars"] == len(xwalk_bars)
+    assert len(xwalk_bars) >= 12
+
+    # Predio colado na calcada leste de Av Norte-Sul para testar desvio de postes e arvores
+    bld_polys = [box(106.0, 20.0, 125.0, 80.0)]
+    fparts, fstats = build_street_furniture(rout, boundary, bld_polys)
+    assert fstats["streetlights"] >= 4
+    assert fstats["street_trees"] >= 4
+
+    poles = [p for p in fparts if p.category == CAT_ROADS and p.material == MAT_METAL and p.part_type == PART_CYLINDER]
+    lamps = [p for p in fparts if p.category == CAT_ROADS and p.material == MAT_NEON and p.part_type == PART_BLOCK and (p.r, p.g, p.b) == (255, 235, 190)]
+    trunks = [p for p in fparts if p.category == CAT_GROUND and p.material == MAT_WOOD]
+    canopies = [p for p in fparts if p.category == CAT_GROUND and p.material == MAT_GRASS and (p.flags & FLAG_SHADOW)]
+    assert len(poles) == len(lamps) == fstats["streetlights"]
+    assert len(trunks) == len(canopies) == fstats["street_trees"]
+
+    clearance_union = unary_union(rout.road_clearance_geoms)
+    bld_union = unary_union(bld_polys)
+    for p in poles:
+        assert (p.flags & FLAG_DETAIL) != 0
+        pt = Point(p.px_studs / STUDS_PER_METER, p.pz_studs / STUDS_PER_METER)
+        assert not bld_union.contains(pt)
+
+    for tr in trunks:
+        assert (tr.flags & FLAG_DETAIL) != 0
+        pt = Point(tr.px_studs / STUDS_PER_METER, tr.pz_studs / STUDS_PER_METER)
+        assert not clearance_union.intersects(pt.buffer(0.5))
+        assert not bld_union.intersects(pt.buffer(0.5))
+
+    # Orcamento: descarta FLAG_DETAIL antes de remover predios
+    bld_core = TilePart(PART_BLOCK, MAT_CONCRETE, CAT_BUILDINGS, FLAG_COLLIDE, 200, 200, 200, 0.0, 5.0, 0.0, 10.0, 10.0, 10.0, 0.0)
+    bloated = [bld_core] * 50 + fparts + xwalk_bars
+    trimmed = _enforce_tile_budget(bloated, max_parts=50)
+    assert len(trimmed) == 50
+    assert all(p.category == CAT_BUILDINGS for p in trimmed)

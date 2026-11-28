@@ -30,7 +30,7 @@ from .codec import (
 )
 from .fetch import fetch_city_data
 from .project import CalibrationResult, calibrate_to_campus
-from .roads import build_roads
+from .roads import build_roads, build_street_furniture
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CITIES_CFG_PATH = Path(__file__).resolve().parent / "cities.json"
@@ -182,11 +182,18 @@ def _enforce_tile_budget(t_parts: list[TilePart], max_parts: int = 6000) -> list
     if len(trimmed) <= max_parts:
         return trimmed
 
-    # 1b) Remove faixas tracejadas (flags == 0 em CAT_ROADS) e demais detalhes decorativos (FLAG_DETAIL)
+    # 1b) Remove faixas tracejadas (flags == 0 em CAT_ROADS) e detalhes viarios (faixas/postes)
     trimmed = [
         p for p in trimmed
-        if not (p.category == CAT_ROADS and p.flags == 0)
-        and not (p.flags & FLAG_DETAIL)
+        if not (p.category == CAT_ROADS and (p.flags == 0 or (p.flags & FLAG_DETAIL)))
+    ]
+    if len(trimmed) <= max_parts:
+        return trimmed
+
+    # 1c) Remove demais detalhes decorativos (FLAG_DETAIL em predios)
+    trimmed = [
+        p for p in trimmed
+        if not (p.flags & FLAG_DETAIL)
     ]
     if len(trimmed) <= max_parts:
         return trimmed
@@ -304,7 +311,13 @@ def run_build(
         anchor_streets=campus_data.get("streets"),
     )
 
-    all_parts = [*road_out.parts, *bld_parts]
+    furniture_parts, furniture_stats = build_street_furniture(
+        road_out=road_out,
+        boundary_xz=boundary_xz,
+        building_polys=bld_polys,
+    )
+
+    all_parts = [*road_out.parts, *bld_parts, *furniture_parts]
 
     # Agrupa por tile (tx, tz)
     buckets: dict[tuple[int, int], list[TilePart]] = {}
@@ -402,6 +415,7 @@ def run_build(
         },
         "counts": {
             **road_out.stats,
+            **furniture_stats,
             **bld_stats,
             **tree_stats,
             "area_km2": round(area_km2, 3),
@@ -434,7 +448,7 @@ def main() -> None:
     cnt = idx["counts"]
     print(f"city={idx['city']} time={res['elapsed_s']}s area={cnt['area_km2']}km2")
     print(f"calib: dx={cal['dx_m']}m dz={cal['dz_m']}m rot={cal['dtheta_deg']}deg rms={cal['rms_residual_m']}m samples={cal['matched_samples']} streets={len(cal['matched_streets'])}")
-    print(f"roads: segs={cnt['segments']} junc={cnt['junction_nodes']} sidewalks={cnt['sidewalk_parts']} stripes={cnt['lane_stripes']} snaps={cnt['snapped_to_anchor']} dup_drop={cnt['dropped_duplicate_anchor']}")
+    print(f"roads: segs={cnt['segments']} junc={cnt['junction_nodes']} sidewalks={cnt['sidewalk_parts']} stripes={cnt['lane_stripes']} xwalks={cnt.get('crosswalk_bars', 0)} poles={cnt.get('streetlights', 0)} st_trees={cnt.get('street_trees', 0)} snaps={cnt['snapped_to_anchor']} dup_drop={cnt['dropped_duplicate_anchor']}")
     max_tile = max((t["parts"] for t in idx["tiles"]), default=0)
     print(f"buildings: kept={cnt['kept_buildings']} parts={cnt['building_parts']} trees={cnt['trees']} tree_parts={cnt['tree_parts']} drop_small={cnt['dropped_small']} drop_road_campus={cnt['dropped_campus_or_road']} post_drop={cnt.get('post_filter_dropped', 0)}")
     print(f"output: tiles={idx['total_tiles']} total_parts={idx['total_parts']} max_tile_parts={max_tile} b64_kb={idx['total_b64_bytes']//1024} parts/km2={cnt['parts_per_km2']} est_sapucaia_urban(25km2)={cnt['parts_per_km2']*25}")

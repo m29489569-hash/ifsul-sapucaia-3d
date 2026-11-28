@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 from typing import Any
+import zlib
 
 import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon
@@ -13,15 +14,21 @@ from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from .codec import (
+    CAT_GROUND,
     CAT_ROADS,
     CAT_SIDEWALKS,
     FLAG_CAN_QUERY,
     FLAG_COLLIDE,
+    FLAG_DETAIL,
     FLAG_SHADOW,
     MAT_ASPHALT,
     MAT_CONCRETE,
+    MAT_GRASS,
+    MAT_METAL,
+    MAT_NEON,
     MAT_SLATE,
     MAT_SMOOTH_PLASTIC,
+    MAT_WOOD,
     PART_BLOCK,
     PART_CYLINDER,
     STUDS_PER_METER,
@@ -56,6 +63,14 @@ DEFAULT_WIDTHS_M: dict[str, float] = {
 UNPAVED_SURFACES = {"unpaved", "dirt", "gravel", "earth", "sand", "ground", "grass", "mud"}
 CENTERLINE_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 NO_SIDEWALK_CLASSES = {"service", "track", "motorway", "trunk"}
+CROSSWALK_CLASSES = {"primary", "secondary", "tertiary", "residential"}
+STREET_TREE_CLASSES = {"primary", "secondary", "tertiary", "residential"}
+STREET_TREE_PALETTE = (
+    (74, 124, 58),
+    (84, 134, 64),
+    (66, 114, 52),
+    (92, 138, 70),
+)
 
 
 @dataclass(slots=True)
@@ -75,6 +90,9 @@ class RoadNetworkOutput:
     road_clearance_geoms: list[BaseGeometry]
     road_lines: list[LineString]
     stats: dict[str, int]
+    segments: list[RoadSegment] = field(default_factory=list)
+    protected_campus: BaseGeometry = field(default_factory=Polygon)
+    all_carriage_items: list[BaseGeometry] = field(default_factory=list)
 
 
 def _extract_linestrings(geom: BaseGeometry) -> list[LineString]:
@@ -212,6 +230,7 @@ def build_roads(
         "junction_nodes": 0,
         "sidewalk_parts": 0,
         "lane_stripes": 0,
+        "crosswalk_bars": 0,
     }
 
     # Passo 1: filtrar, recortar pelo limite/campus e conflacionar com ancoras
@@ -488,9 +507,237 @@ def build_roads(
             )
         )
 
+    # Passo 5: faixas de pedestre recuadas apos os discos de juncao
+    for seg in kept_edges:
+        if seg.is_unpaved or seg.rclass not in CROSSWALK_CLASSES:
+            continue
+        _, _, length, yaw = _segment_center_yaw(seg.p0, seg.p1)
+        if length < 18.0:
+            continue
+        dx = (seg.p1[0] - seg.p0[0]) / length
+        dz = (seg.p1[1] - seg.p0[1]) / length
+        nx_v, nz_v = -dz, dx
+        usable_w = max(2.4, seg.width_m - 1.4)
+        n_bars = max(3, min(5, int(usable_w / 1.5) + 1))
+
+        for ep, direction in ((seg.p0, 1.0), (seg.p1, -1.0)):
+            k = _snap_key(ep)
+            incident = node_widths.get(k)
+            if not incident or len(incident) < 2:
+                continue
+            if all(u for _, u in incident):
+                continue
+            node_pt = Point(snapped_pos[k]) if k in snapped_pos else Point(ep)
+            if protected_campus.contains(node_pt):
+                continue
+            max_w = max(w for w, _ in incident)
+            cw_dist = max_w * 0.51 + 1.5
+            cw_cx = ep[0] + dx * direction * cw_dist
+            cw_cz = ep[1] + dz * direction * cw_dist
+            if protected_campus.contains(Point(cw_cx, cw_cz)):
+                continue
+            for bi in range(n_bars):
+                frac = (bi / (n_bars - 1)) - 0.5
+                lat = frac * usable_w
+                bx = cw_cx + nx_v * lat
+                bz = cw_cz + nz_v * lat
+                parts.append(
+                    TilePart(
+                        part_type=PART_BLOCK,
+                        material=MAT_SMOOTH_PLASTIC,
+                        category=CAT_ROADS,
+                        flags=FLAG_DETAIL,
+                        r=245,
+                        g=245,
+                        b=240,
+                        px_studs=bx * STUDS_PER_METER,
+                        py_studs=0.13,
+                        pz_studs=bz * STUDS_PER_METER,
+                        sx_studs=0.50 * STUDS_PER_METER,
+                        sy_studs=0.05,
+                        sz_studs=2.2 * STUDS_PER_METER,
+                        yaw_rad=yaw,
+                    )
+                )
+                stats["crosswalk_bars"] += 1
+
     return RoadNetworkOutput(
         parts=parts,
         road_clearance_geoms=all_clearance_geoms,
         road_lines=kept_lines,
         stats=stats,
+        segments=kept_edges,
+        protected_campus=protected_campus,
+        all_carriage_items=all_carriage_items,
     )
+
+
+def build_street_furniture(
+    road_out: RoadNetworkOutput,
+    boundary_xz: BaseGeometry,
+    building_polys: list[BaseGeometry],
+) -> tuple[list[TilePart], dict[str, int]]:
+    """Gera postes de iluminacao (CAT_ROADS) e arvores de calcada (CAT_GROUND) com FLAG_DETAIL."""
+    bld_list = [p for p in building_polys if not p.is_empty]
+    bld_tree = STRtree(bld_list) if bld_list else None
+    carriage_list = [g for g in road_out.all_carriage_items if not g.is_empty]
+    carriage_tree = STRtree(carriage_list) if carriage_list else None
+    clearance_list = [g for g in road_out.road_clearance_geoms if not g.is_empty]
+    clearance_tree = STRtree(clearance_list) if clearance_list else None
+    protected_campus = road_out.protected_campus
+
+    parts: list[TilePart] = []
+    stats = {"streetlights": 0, "street_trees": 0}
+
+    for seg in road_out.segments:
+        if seg.is_unpaved or not seg.has_sidewalk:
+            continue
+        _, _, length, yaw = _segment_center_yaw(seg.p0, seg.p1)
+        if length < 18.0:
+            continue
+        dx = (seg.p1[0] - seg.p0[0]) / length
+        dz = (seg.p1[1] - seg.p0[1]) / length
+        nx, nz = -dz, dx
+        seg_hash = zlib.crc32(f"{seg.p0[0]:.1f},{seg.p0[1]:.1f},{seg.p1[0]:.1f},{seg.p1[1]:.1f}".encode("utf-8"))
+
+        # 1) Postes de iluminacao a cada ~40 m na borda da calcada
+        placed_pole_s: list[float] = []
+        pole_step = 40.0
+        margin = 12.0
+        s_vals: list[float] = []
+        s = margin
+        while s <= length - margin:
+            s_vals.append(s)
+            s += pole_step
+        if not s_vals and length >= 20.0:
+            s_vals = [length * 0.5]
+
+        base_side = 1.0 if (seg_hash & 1) == 0 else -1.0
+        pole_offset = seg.width_m * 0.5 + 1.75
+        pole_h_s = 5.2 * STUDS_PER_METER
+        for p_idx, ps in enumerate(s_vals):
+            side = base_side if (p_idx % 2 == 0) else -base_side
+            for try_side in (side, -side):
+                px = seg.p0[0] + dx * ps + nx * pole_offset * try_side
+                pz = seg.p0[1] + dz * ps + nz * pole_offset * try_side
+                pt = Point(px, pz)
+                if not boundary_xz.contains(pt) or protected_campus.contains(pt):
+                    continue
+                if carriage_tree is not None and len(carriage_tree.query(pt.buffer(1.1), predicate="intersects")) > 0:
+                    continue
+                if bld_tree is not None and len(bld_tree.query(pt.buffer(0.6), predicate="intersects")) > 0:
+                    continue
+                placed_pole_s.append(ps)
+                px_s = px * STUDS_PER_METER
+                pz_s = pz * STUDS_PER_METER
+                parts.append(
+                    TilePart(
+                        part_type=PART_CYLINDER,
+                        material=MAT_METAL,
+                        category=CAT_ROADS,
+                        flags=FLAG_DETAIL | FLAG_SHADOW,
+                        r=68,
+                        g=72,
+                        b=78,
+                        px_studs=px_s,
+                        py_studs=0.22 + pole_h_s * 0.5,
+                        pz_studs=pz_s,
+                        sx_studs=0.22 * STUDS_PER_METER,
+                        sy_studs=pole_h_s,
+                        sz_studs=0.22 * STUDS_PER_METER,
+                        yaw_rad=0.0,
+                    )
+                )
+                lx = px - nx * try_side * 0.45
+                lz = pz - nz * try_side * 0.45
+                parts.append(
+                    TilePart(
+                        part_type=PART_BLOCK,
+                        material=MAT_NEON,
+                        category=CAT_ROADS,
+                        flags=FLAG_DETAIL,
+                        r=255,
+                        g=235,
+                        b=190,
+                        px_studs=lx * STUDS_PER_METER,
+                        py_studs=0.22 + pole_h_s,
+                        pz_studs=lz * STUDS_PER_METER,
+                        sx_studs=0.95 * STUDS_PER_METER,
+                        sy_studs=0.22 * STUDS_PER_METER,
+                        sz_studs=0.42 * STUDS_PER_METER,
+                        yaw_rad=yaw,
+                    )
+                )
+                stats["streetlights"] += 1
+                break
+
+        # 2) Arvores compactas de calcada (~26 m, defasadas dos postes)
+        if seg.rclass not in STREET_TREE_CLASSES:
+            continue
+        tree_step = 26.0
+        tree_offset = seg.width_m * 0.5 + 3.5
+        ts = 13.0
+        t_idx = 0
+        while ts <= length - 10.0:
+            if any(abs(ts - ps) < 5.0 for ps in placed_pole_s):
+                ts += tree_step
+                t_idx += 1
+                continue
+            side = 1.0 if ((seg_hash + t_idx) & 1) == 0 else -1.0
+            for try_side in (side, -side):
+                tx = seg.p0[0] + dx * ts + nx * tree_offset * try_side
+                tz = seg.p0[1] + dz * ts + nz * tree_offset * try_side
+                pt = Point(tx, tz)
+                if not boundary_xz.contains(pt) or protected_campus.contains(pt):
+                    continue
+                if clearance_tree is not None and len(clearance_tree.query(pt.buffer(0.75), predicate="intersects")) > 0:
+                    continue
+                if bld_tree is not None and len(bld_tree.query(pt.buffer(0.9), predicate="intersects")) > 0:
+                    continue
+                tx_s = tx * STUDS_PER_METER
+                tz_s = tz * STUDS_PER_METER
+                trunk_h_m = 2.1
+                canopy_h_m = 2.2
+                canopy_rgb = STREET_TREE_PALETTE[(seg_hash + t_idx) % len(STREET_TREE_PALETTE)]
+                parts.append(
+                    TilePart(
+                        part_type=PART_CYLINDER,
+                        material=MAT_WOOD,
+                        category=CAT_GROUND,
+                        flags=FLAG_DETAIL,
+                        r=104,
+                        g=72,
+                        b=46,
+                        px_studs=tx_s,
+                        py_studs=(trunk_h_m * 0.5) * STUDS_PER_METER,
+                        pz_studs=tz_s,
+                        sx_studs=0.36 * STUDS_PER_METER,
+                        sy_studs=trunk_h_m * STUDS_PER_METER,
+                        sz_studs=0.36 * STUDS_PER_METER,
+                        yaw_rad=0.0,
+                    )
+                )
+                parts.append(
+                    TilePart(
+                        part_type=PART_CYLINDER,
+                        material=MAT_GRASS,
+                        category=CAT_GROUND,
+                        flags=FLAG_DETAIL | FLAG_SHADOW,
+                        r=canopy_rgb[0],
+                        g=canopy_rgb[1],
+                        b=canopy_rgb[2],
+                        px_studs=tx_s,
+                        py_studs=(trunk_h_m + canopy_h_m * 0.35) * STUDS_PER_METER,
+                        pz_studs=tz_s,
+                        sx_studs=2.6 * STUDS_PER_METER,
+                        sy_studs=canopy_h_m * STUDS_PER_METER,
+                        sz_studs=2.6 * STUDS_PER_METER,
+                        yaw_rad=0.0,
+                    )
+                )
+                stats["street_trees"] += 1
+                break
+            ts += tree_step
+            t_idx += 1
+
+    return parts, stats

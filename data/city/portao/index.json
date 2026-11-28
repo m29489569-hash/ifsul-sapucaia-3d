@@ -2,9 +2,9 @@
   "city": "portao",
   "tile_size_m": 500.0,
   "tile_size_studs": 1785.7143,
-  "total_parts": 463720,
+  "total_parts": 493558,
   "total_tiles": 730,
-  "total_b64_bytes": 6008180,
+  "total_b64_bytes": 6239240,
   "calibration": {
     "dx_m": -0.467,
     "dz_m": 0.072,
@@ -22,17 +22,20 @@
     "junction_nodes": 6471,
     "sidewalk_parts": 7428,
     "lane_stripes": 6858,
+    "crosswalk_bars": 15650,
+    "streetlights": 4737,
+    "street_trees": 2831,
     "raw_buildings": 56476,
     "dropped_small": 3250,
     "dropped_campus_or_road": 216,
     "post_filter_dropped": 1056,
     "kept_buildings": 23103,
     "building_parts": 204075,
-    "trees": 114697,
-    "tree_parts": 229394,
+    "trees": 114639,
+    "tree_parts": 229278,
     "area_km2": 159.308,
-    "parts_per_km2": 2911,
-    "sapucaia_extrapolated_max_parts": 170585
+    "parts_per_km2": 3098,
+    "sapucaia_extrapolated_max_parts": 181543
   },
   "tiles": [
     {
@@ -176,8 +179,8 @@
       "tz": -15,
       "center_x_studs": -49107.14,
       "center_z_studs": -25892.86,
-      "parts": 238,
-      "bytes_b64": 3396
+      "parts": 272,
+      "bytes_b64": 3740
     },
     {
       "key": "-28_-14",
@@ -185,8 +188,8 @@
       "tz": -14,
       "center_x_studs": -49107.14,
       "center_z_studs": -24107.14,
-      "parts": 603,
-      "bytes_b64": 8104
+      "parts": 657,
+      "bytes_b64": 8616
     },
     {
       "key": "-28_-13",
@@ -194,8 +197,8 @@
       "tz": -13,
       "center_x_studs": -49107.14,
       "center_z_studs": -22321.43,
-      "parts": 590,
-      "bytes_b64": 8080
+      "parts": 635,
+      "bytes_b64": 8548
     },
     {
       "key": "-28_-12",
@@ -302,8 +305,8 @@
       "tz": -13,
       "center_x_studs": -47321.43,
       "center_z_studs": -22321.43,
-      "parts": 481,
-      "bytes_b64": 6612
+      "parts": 500,
+      "bytes_b64": 6848
     },
     {
       "key": "-27_-12",
@@ -311,8 +314,8 @@
       "tz": -12,
       "center_x_studs": -47321.43,
       "center_z_studs": -20535.71,
-      "parts": 500,
-      "bytes_b64": 6524
+      "parts": 568,
+      "bytes_b64": 7140
     },
     {
       "key": "-27_-11",
@@ -320,8 +323,8 @@
       "tz": -11,
       "center_x_studs": -47321.43,
       "center_z_studs": -18750.0,
-      "parts": 637,
-      "bytes_b64": 8228
+      "parts": 721,
+      "bytes_b64": 8960
     },
     {
       "key": "-27_-10",
@@ -329,8 +332,8 @@
       "tz": -10,
       "center_x_studs": -47321.43,
       "center_z_studs": -16964.29,
-      "parts": 711,
-      "bytes_b64": 9516
+      "parts": 797,
+      "bytes_b64": 10280
     },
     {
       "key": "-27_-9",
@@ -338,8 +341,8 @@
       "tz": -9,
       "center_x_studs": -47321.43,
       "center_z_studs": -15178.57,
-      "parts": 648,
-      "bytes_b64": 8576
+      "parts": 796,
+      "bytes_b64": 9712
     },
     {
       "key": "-27_-8",
@@ -347,8 +350,8 @@
       "tz": -8,
       "center_x_studs": -47321.43,
       "center_z_studs": -13392.86,
-      "parts": 160,
-      "bytes_b64": 2436
+      "parts": 174,
+      "bytes_b64": 2612
     },
     {
       "key": "-26_-44",
@@ -356,8 +359,8 @@
       "tz": -44,
       "center_x_studs": -45535.71,
       "center_z_studs": -77678.57,
-      "parts": 343,
-      "bytes_b64": 4832
+      "parts": 351,
+      "bytes_b64": 4936
     },
     {
       "key": "-26_-43",
@@ -365,8 +368,8 @@
       "tz": -43,
       "center_x_studs": -45535.71,
       "center_z_studs": -75892.86,
-      "parts": 211,
-      "bytes_b64": 3204
+      "parts": 215,
+      "bytes_b64": 3284
     },
     {
       "key": "-26_-42",
@@ -383,8 +386,8 @@
       "tz": -34,
       "center_x_studs": -45535.71,
       "center_z_studs": -59821.43,
-      "parts": 190,
-      "bytes_b64": 2680
+      "parts": 202,
+      "bytes_b64": 2808
     },
     {
       "key": "-26_-33",
@@ -401,8 +404,8 @@
       "tz": -32,
       "center_x_studs": -45535.71,
       "center_z_studs": -56250.0,
-      "parts": 86,
-      "bytes_b64": 1372
+      "parts": 90,
+      "bytes_b64": 1456
     },
     {
       "key": "-26_-31",
@@ -410,8 +413,8 @@
       "tz": -31,
       "center_x_studs": -45535.71,
       "center_z_studs": -54464.29,
-      "parts": 245,
-      "bytes_b64": 3636
+      "parts": 257,
+      "bytes_b64": 3756
     },
     {
       "key": "-26_-30",
@@ -464,8 +467,8 @@
       "tz": -21,
       "center_x_studs": -45535.71,
       "center_z_studs": -36607.14,
-      "parts": 74,
-      "bytes_b64": 1152
+      "parts": 87,
+      "bytes_b64": 1332
     },
     {
       "key": "-26_-20",
@@ -653,8 +656,8 @@
       "tz": -44,
       "center_x_studs": -43750.0,
       "center_z_studs": -77678.57,
-      "parts": 620,
-      "bytes_b64": 8468
+      "parts": 630,
+      "bytes_b64": 8600
     },
     {
       "key": "-25_-43",
@@ -671,8 +674,8 @@
       "tz": -42,
       "center_x_studs": -43750.0,
       "center_z_studs": -74107.14,
-      "parts": 678,
-      "bytes_b64": 9152
+      "parts": 702,
+      "bytes_b64": 9384
     },
     {
       "key": "-25_-41",
@@ -680,8 +683,8 @@
       "tz": -41,
       "center_x_studs": -43750.0,
       "center_z_studs": -72321.43,
-      "parts": 501,
-      "bytes_b64": 6796
+      "parts": 519,
+      "bytes_b64": 6984
     },
     {
       "key": "-25_-40",
@@ -689,8 +692,8 @@
       "tz": -40,
       "center_x_studs": -43750.0,
       "center_z_studs": -70535.71,
-      "parts": 203,
-      "bytes_b64": 3028
+      "parts": 209,
+      "bytes_b64": 3124
     },
     {
       "key": "-25_-39",
@@ -698,8 +701,8 @@
       "tz": -39,
       "center_x_studs": -43750.0,
       "center_z_studs": -68750.0,
-      "parts": 86,
-      "bytes_b64": 1516
+      "parts": 92,
+      "bytes_b64": 1608
     },
     {
       "key": "-25_-35",
@@ -716,8 +719,8 @@
       "tz": -34,
       "center_x_studs": -43750.0,
       "center_z_studs": -59821.43,
-      "parts": 411,
-      "bytes_b64": 5524
+      "parts": 433,
+      "bytes_b64": 5736
     },
     {
       "key": "-25_-33",
@@ -734,8 +737,8 @@
       "tz": -32,
       "center_x_studs": -43750.0,
       "center_z_studs": -56250.0,
-      "parts": 703,
-      "bytes_b64": 9384
+      "parts": 727,
+      "bytes_b64": 9628
     },
     {
       "key": "-25_-31",
@@ -743,8 +746,8 @@
       "tz": -31,
       "center_x_studs": -43750.0,
       "center_z_studs": -54464.29,
-      "parts": 803,
-      "bytes_b64": 10844
+      "parts": 819,
+      "bytes_b64": 11012
     },
     {
       "key": "-25_-30",
@@ -752,8 +755,8 @@
       "tz": -30,
       "center_x_studs": -43750.0,
       "center_z_studs": -52678.57,
-      "parts": 570,
-      "bytes_b64": 7940
+      "parts": 580,
+      "bytes_b64": 8064
     },
     {
       "key": "-25_-29",
@@ -779,8 +782,8 @@
       "tz": -27,
       "center_x_studs": -43750.0,
       "center_z_studs": -47321.43,
-      "parts": 421,
-      "bytes_b64": 5528
+      "parts": 457,
+      "bytes_b64": 5828
     },
     {
       "key": "-25_-26",
@@ -788,8 +791,8 @@
       "tz": -26,
       "center_x_studs": -43750.0,
       "center_z_studs": -45535.71,
-      "parts": 372,
-      "bytes_b64": 5076
+      "parts": 394,
+      "bytes_b64": 5272
     },
     {
       "key": "-25_-25",
@@ -833,8 +836,8 @@
       "tz": -21,
       "center_x_studs": -43750.0,
       "center_z_studs": -36607.14,
-      "parts": 479,
-      "bytes_b64": 6044
+      "parts": 549,
+      "bytes_b64": 6700
     },
     {
       "key": "-25_-20",
@@ -1013,8 +1016,8 @@
       "tz": -46,
       "center_x_studs": -41964.29,
       "center_z_studs": -81250.0,
-      "parts": 670,
-      "bytes_b64": 9088
+      "parts": 682,
+      "bytes_b64": 9244
     },
     {
       "key": "-24_-45",
@@ -1022,8 +1025,8 @@
       "tz": -45,
       "center_x_studs": -41964.29,
       "center_z_studs": -79464.29,
-      "parts": 454,
-      "bytes_b64": 6108
+      "parts": 460,
+      "bytes_b64": 6196
     },
     {
       "key": "-24_-44",
@@ -1067,8 +1070,8 @@
       "tz": -40,
       "center_x_studs": -41964.29,
       "center_z_studs": -70535.71,
-      "parts": 449,
-      "bytes_b64": 5944
+      "parts": 471,
+      "bytes_b64": 6176
     },
     {
       "key": "-24_-39",
@@ -1076,8 +1079,8 @@
       "tz": -39,
       "center_x_studs": -41964.29,
       "center_z_studs": -68750.0,
-      "parts": 569,
-      "bytes_b64": 7568
+      "parts": 591,
+      "bytes_b64": 7788
     },
     {
       "key": "-24_-38",
@@ -1085,8 +1088,8 @@
       "tz": -38,
       "center_x_studs": -41964.29,
       "center_z_studs": -66964.29,
-      "parts": 736,
-      "bytes_b64": 9684
+      "parts": 738,
+      "bytes_b64": 9736
     },
     {
       "key": "-24_-37",
@@ -1103,8 +1106,8 @@
       "tz": -36,
       "center_x_studs": -41964.29,
       "center_z_studs": -63392.86,
-      "parts": 874,
-      "bytes_b64": 11836
+      "parts": 878,
+      "bytes_b64": 11928
     },
     {
       "key": "-24_-35",
@@ -1112,8 +1115,8 @@
       "tz": -35,
       "center_x_studs": -41964.29,
       "center_z_studs": -61607.14,
-      "parts": 551,
-      "bytes_b64": 7692
+      "parts": 557,
+      "bytes_b64": 7788
     },
     {
       "key": "-24_-34",
@@ -1139,8 +1142,8 @@
       "tz": -32,
       "center_x_studs": -41964.29,
       "center_z_studs": -56250.0,
-      "parts": 1185,
-      "bytes_b64": 15256
+      "parts": 1215,
+      "bytes_b64": 15540
     },
     {
       "key": "-24_-31",
@@ -1184,8 +1187,8 @@
       "tz": -27,
       "center_x_studs": -41964.29,
       "center_z_studs": -47321.43,
-      "parts": 382,
-      "bytes_b64": 5064
+      "parts": 408,
+      "bytes_b64": 5272
     },
     {
       "key": "-24_-26",
@@ -1193,8 +1196,8 @@
       "tz": -26,
       "center_x_studs": -41964.29,
       "center_z_studs": -45535.71,
-      "parts": 432,
-      "bytes_b64": 5664
+      "parts": 458,
+      "bytes_b64": 5896
     },
     {
       "key": "-24_-25",
@@ -1238,8 +1241,8 @@
       "tz": -21,
       "center_x_studs": -41964.29,
       "center_z_studs": -36607.14,
-      "parts": 474,
-      "bytes_b64": 6020
+      "parts": 550,
+      "bytes_b64": 6696
     },
     {
       "key": "-24_-20",
@@ -1436,8 +1439,8 @@
       "tz": -45,
       "center_x_studs": -40178.57,
       "center_z_studs": -79464.29,
-      "parts": 506,
-      "bytes_b64": 6952
+      "parts": 508,
+      "bytes_b64": 6996
     },
     {
       "key": "-23_-44",
@@ -1445,8 +1448,8 @@
       "tz": -44,
       "center_x_studs": -40178.57,
       "center_z_studs": -77678.57,
-      "parts": 928,
-      "bytes_b64": 12352
+      "parts": 940,
+      "bytes_b64": 12512
     },
     {
       "key": "-23_-43",
@@ -1454,8 +1457,8 @@
       "tz": -43,
       "center_x_studs": -40178.57,
       "center_z_studs": -75892.86,
-      "parts": 770,
-      "bytes_b64": 10428
+      "parts": 786,
+      "bytes_b64": 10592
     },
     {
       "key": "-23_-42",
@@ -1508,8 +1511,8 @@
       "tz": -37,
       "center_x_studs": -40178.57,
       "center_z_studs": -65178.57,
-      "parts": 822,
-      "bytes_b64": 10804
+      "parts": 862,
+      "bytes_b64": 11164
     },
     {
       "key": "-23_-36",
@@ -1517,8 +1520,8 @@
       "tz": -36,
       "center_x_studs": -40178.57,
       "center_z_studs": -63392.86,
-      "parts": 1681,
-      "bytes_b64": 21108
+      "parts": 1735,
+      "bytes_b64": 21624
     },
     {
       "key": "-23_-35",
@@ -1526,8 +1529,8 @@
       "tz": -35,
       "center_x_studs": -40178.57,
       "center_z_studs": -61607.14,
-      "parts": 1994,
-      "bytes_b64": 24992
+      "parts": 2180,
+      "bytes_b64": 26456
     },
     {
       "key": "-23_-34",
@@ -1553,8 +1556,8 @@
       "tz": -32,
       "center_x_studs": -40178.57,
       "center_z_studs": -56250.0,
-      "parts": 553,
-      "bytes_b64": 7412
+      "parts": 587,
+      "bytes_b64": 7764
     },
     {
       "key": "-23_-31",
@@ -1589,8 +1592,8 @@
       "tz": -28,
       "center_x_studs": -40178.57,
       "center_z_studs": -49107.14,
-      "parts": 476,
-      "bytes_b64": 6480
+      "parts": 480,
+      "bytes_b64": 6560
     },
     {
       "key": "-23_-27",
@@ -1598,8 +1601,8 @@
       "tz": -27,
       "center_x_studs": -40178.57,
       "center_z_studs": -47321.43,
-      "parts": 392,
-      "bytes_b64": 5232
+      "parts": 414,
+      "bytes_b64": 5428
     },
     {
       "key": "-23_-26",
@@ -1607,8 +1610,8 @@
       "tz": -26,
       "center_x_studs": -40178.57,
       "center_z_studs": -45535.71,
-      "parts": 412,
-      "bytes_b64": 5376
+      "parts": 436,
+      "bytes_b64": 5620
     },
     {
       "key": "-23_-25",
@@ -1643,8 +1646,8 @@
       "tz": -22,
       "center_x_studs": -40178.57,
       "center_z_studs": -38392.86,
-      "parts": 530,
-      "bytes_b64": 7180
+      "parts": 544,
+      "bytes_b64": 7316
     },
     {
       "key": "-23_-21",
@@ -1652,8 +1655,8 @@
       "tz": -21,
       "center_x_studs": -40178.57,
       "center_z_studs": -36607.14,
-      "parts": 703,
-      "bytes_b64": 9252
+      "parts": 809,
+      "bytes_b64": 10132
     },
     {
       "key": "-23_-20",
@@ -1787,8 +1790,8 @@
       "tz": -50,
       "center_x_studs": -38392.86,
       "center_z_studs": -88392.86,
-      "parts": 425,
-      "bytes_b64": 5708
+      "parts": 431,
+      "bytes_b64": 5796
     },
     {
       "key": "-22_-49",
@@ -1841,8 +1844,8 @@
       "tz": -44,
       "center_x_studs": -38392.86,
       "center_z_studs": -77678.57,
-      "parts": 950,
-      "bytes_b64": 12308
+      "parts": 990,
+      "bytes_b64": 12644
     },
     {
       "key": "-22_-43",
@@ -1850,8 +1853,8 @@
       "tz": -43,
       "center_x_studs": -38392.86,
       "center_z_studs": -75892.86,
-      "parts": 895,
-      "bytes_b64": 11932
+      "parts": 915,
+      "bytes_b64": 12124
     },
     {
       "key": "-22_-42",
@@ -1859,8 +1862,8 @@
       "tz": -42,
       "center_x_studs": -38392.86,
       "center_z_studs": -74107.14,
-      "parts": 1131,
-      "bytes_b64": 15104
+      "parts": 1143,
+      "bytes_b64": 15252
     },
     {
       "key": "-22_-41",
@@ -1868,8 +1871,8 @@
       "tz": -41,
       "center_x_studs": -38392.86,
       "center_z_studs": -72321.43,
-      "parts": 514,
-      "bytes_b64": 7172
+      "parts": 516,
+      "bytes_b64": 7232
     },
     {
       "key": "-22_-40",
@@ -1877,8 +1880,8 @@
       "tz": -40,
       "center_x_studs": -38392.86,
       "center_z_studs": -70535.71,
-      "parts": 511,
-      "bytes_b64": 6920
+      "parts": 571,
+      "bytes_b64": 7420
     },
     {
       "key": "-22_-39",
@@ -1904,8 +1907,8 @@
       "tz": -37,
       "center_x_studs": -38392.86,
       "center_z_studs": -65178.57,
-      "parts": 837,
-      "bytes_b64": 11200
+      "parts": 839,
+      "bytes_b64": 11252
     },
     {
       "key": "-22_-36",
@@ -1913,8 +1916,8 @@
       "tz": -36,
       "center_x_studs": -38392.86,
       "center_z_studs": -63392.86,
-      "parts": 1034,
-      "bytes_b64": 13956
+      "parts": 1054,
+      "bytes_b64": 14240
     },
     {
       "key": "-22_-35",
@@ -1922,8 +1925,8 @@
       "tz": -35,
       "center_x_studs": -38392.86,
       "center_z_studs": -61607.14,
-      "parts": 1940,
-      "bytes_b64": 24364
+      "parts": 2005,
+      "bytes_b64": 24908
     },
     {
       "key": "-22_-34",
@@ -1931,8 +1934,8 @@
       "tz": -34,
       "center_x_studs": -38392.86,
       "center_z_studs": -59821.43,
-      "parts": 688,
-      "bytes_b64": 8792
+      "parts": 724,
+      "bytes_b64": 9164
     },
     {
       "key": "-22_-33",
@@ -1940,8 +1943,8 @@
       "tz": -33,
       "center_x_studs": -38392.86,
       "center_z_studs": -58035.71,
-      "parts": 2103,
-      "bytes_b64": 26976
+      "parts": 2393,
+      "bytes_b64": 29200
     },
     {
       "key": "-22_-32",
@@ -1949,8 +1952,8 @@
       "tz": -32,
       "center_x_studs": -38392.86,
       "center_z_studs": -56250.0,
-      "parts": 778,
-      "bytes_b64": 10528
+      "parts": 832,
+      "bytes_b64": 11012
     },
     {
       "key": "-22_-31",
@@ -1985,8 +1988,8 @@
       "tz": -28,
       "center_x_studs": -38392.86,
       "center_z_studs": -49107.14,
-      "parts": 642,
-      "bytes_b64": 8324
+      "parts": 674,
+      "bytes_b64": 8608
     },
     {
       "key": "-22_-27",
@@ -1994,8 +1997,8 @@
       "tz": -27,
       "center_x_studs": -38392.86,
       "center_z_studs": -47321.43,
-      "parts": 418,
-      "bytes_b64": 5660
+      "parts": 426,
+      "bytes_b64": 5760
     },
     {
       "key": "-22_-26",
@@ -2003,8 +2006,8 @@
       "tz": -26,
       "center_x_studs": -38392.86,
       "center_z_studs": -45535.71,
-      "parts": 441,
-      "bytes_b64": 5980
+      "parts": 467,
+      "bytes_b64": 6228
     },
     {
       "key": "-22_-25",
@@ -2039,8 +2042,8 @@
       "tz": -22,
       "center_x_studs": -38392.86,
       "center_z_studs": -38392.86,
-      "parts": 697,
-      "bytes_b64": 9248
+      "parts": 717,
+      "bytes_b64": 9436
     },
     {
       "key": "-22_-21",
@@ -2048,8 +2051,8 @@
       "tz": -21,
       "center_x_studs": -38392.86,
       "center_z_studs": -36607.14,
-      "parts": 810,
-      "bytes_b64": 10104
+      "parts": 1021,
+      "bytes_b64": 11624
     },
     {
       "key": "-22_-20",
@@ -2183,8 +2186,8 @@
       "tz": -50,
       "center_x_studs": -36607.14,
       "center_z_studs": -88392.86,
-      "parts": 412,
-      "bytes_b64": 5468
+      "parts": 414,
+      "bytes_b64": 5512
     },
     {
       "key": "-21_-49",
@@ -2192,8 +2195,8 @@
       "tz": -49,
       "center_x_studs": -36607.14,
       "center_z_studs": -86607.14,
-      "parts": 973,
-      "bytes_b64": 12460
+      "parts": 987,
+      "bytes_b64": 12640
     },
     {
       "key": "-21_-48",
@@ -2246,8 +2249,8 @@
       "tz": -43,
       "center_x_studs": -36607.14,
       "center_z_studs": -75892.86,
-      "parts": 651,
-      "bytes_b64": 8876
+      "parts": 653,
+      "bytes_b64": 8924
     },
     {
       "key": "-21_-42",
@@ -2255,8 +2258,8 @@
       "tz": -42,
       "center_x_studs": -36607.14,
       "center_z_studs": -74107.14,
-      "parts": 773,
-      "bytes_b64": 10344
+      "parts": 799,
+      "bytes_b64": 10588
     },
     {
       "key": "-21_-41",
@@ -2264,8 +2267,8 @@
       "tz": -41,
       "center_x_studs": -36607.14,
       "center_z_studs": -72321.43,
-      "parts": 1080,
-      "bytes_b64": 14028
+      "parts": 1088,
+      "bytes_b64": 14160
     },
     {
       "key": "-21_-40",
@@ -2273,8 +2276,8 @@
       "tz": -40,
       "center_x_studs": -36607.14,
       "center_z_studs": -70535.71,
-      "parts": 789,
-      "bytes_b64": 10624
+      "parts": 805,
+      "bytes_b64": 10808
     },
     {
       "key": "-21_-39",
@@ -2282,8 +2285,8 @@
       "tz": -39,
       "center_x_studs": -36607.14,
       "center_z_studs": -68750.0,
-      "parts": 890,
-      "bytes_b64": 12088
+      "parts": 896,
+      "bytes_b64": 12184
     },
     {
       "key": "-21_-38",
@@ -2291,8 +2294,8 @@
       "tz": -38,
       "center_x_studs": -36607.14,
       "center_z_studs": -66964.29,
-      "parts": 805,
-      "bytes_b64": 10760
+      "parts": 815,
+      "bytes_b64": 10892
     },
     {
       "key": "-21_-37",
@@ -2309,8 +2312,8 @@
       "tz": -36,
       "center_x_studs": -36607.14,
       "center_z_studs": -63392.86,
-      "parts": 1213,
-      "bytes_b64": 16104
+      "parts": 1219,
+      "bytes_b64": 16224
     },
     {
       "key": "-21_-35",
@@ -2318,8 +2321,8 @@
       "tz": -35,
       "center_x_studs": -36607.14,
       "center_z_studs": -61607.14,
-      "parts": 789,
-      "bytes_b64": 11036
+      "parts": 818,
+      "bytes_b64": 11368
     },
     {
       "key": "-21_-34",
@@ -2327,8 +2330,8 @@
       "tz": -34,
       "center_x_studs": -36607.14,
       "center_z_studs": -59821.43,
-      "parts": 1762,
-      "bytes_b64": 21884
+      "parts": 1972,
+      "bytes_b64": 23560
     },
     {
       "key": "-21_-33",
@@ -2336,8 +2339,8 @@
       "tz": -33,
       "center_x_studs": -36607.14,
       "center_z_studs": -58035.71,
-      "parts": 1812,
-      "bytes_b64": 22984
+      "parts": 2038,
+      "bytes_b64": 24780
     },
     {
       "key": "-21_-32",
@@ -2345,8 +2348,8 @@
       "tz": -32,
       "center_x_studs": -36607.14,
       "center_z_studs": -56250.0,
-      "parts": 658,
-      "bytes_b64": 9100
+      "parts": 722,
+      "bytes_b64": 9648
     },
     {
       "key": "-21_-31",
@@ -2390,8 +2393,8 @@
       "tz": -27,
       "center_x_studs": -36607.14,
       "center_z_studs": -47321.43,
-      "parts": 487,
-      "bytes_b64": 6564
+      "parts": 529,
+      "bytes_b64": 6976
     },
     {
       "key": "-21_-26",
@@ -2399,8 +2402,8 @@
       "tz": -26,
       "center_x_studs": -36607.14,
       "center_z_studs": -45535.71,
-      "parts": 657,
-      "bytes_b64": 9064
+      "parts": 671,
+      "bytes_b64": 9220
     },
     {
       "key": "-21_-25",
@@ -2426,8 +2429,8 @@
       "tz": -23,
       "center_x_studs": -36607.14,
       "center_z_studs": -40178.57,
-      "parts": 1132,
-      "bytes_b64": 14824
+      "parts": 1163,
+      "bytes_b64": 15140
     },
     {
       "key": "-21_-22",
@@ -2435,8 +2438,8 @@
       "tz": -22,
       "center_x_studs": -36607.14,
       "center_z_studs": -38392.86,
-      "parts": 897,
-      "bytes_b64": 11292
+      "parts": 1046,
+      "bytes_b64": 12424
     },
     {
       "key": "-21_-21",
@@ -2444,8 +2447,8 @@
       "tz": -21,
       "center_x_studs": -36607.14,
       "center_z_studs": -36607.14,
-      "parts": 506,
-      "bytes_b64": 6728
+      "parts": 578,
+      "bytes_b64": 7424
     },
     {
       "key": "-21_-20",
@@ -2453,8 +2456,8 @@
       "tz": -20,
       "center_x_studs": -36607.14,
       "center_z_studs": -34821.43,
-      "parts": 634,
-      "bytes_b64": 8372
+      "parts": 732,
+      "bytes_b64": 9192
     },
     {
       "key": "-21_-19",
@@ -2498,8 +2501,8 @@
       "tz": -15,
       "center_x_studs": -36607.14,
       "center_z_studs": -25892.86,
-      "parts": 552,
-      "bytes_b64": 7436
+      "parts": 613,
+      "bytes_b64": 7976
     },
     {
       "key": "-21_-14",
@@ -2507,8 +2510,8 @@
       "tz": -14,
       "center_x_studs": -36607.14,
       "center_z_studs": -24107.14,
-      "parts": 503,
-      "bytes_b64": 6956
+      "parts": 504,
+      "bytes_b64": 6980
     },
     {
       "key": "-21_-13",
@@ -2624,8 +2627,8 @@
       "tz": -46,
       "center_x_studs": -34821.43,
       "center_z_studs": -81250.0,
-      "parts": 547,
-      "bytes_b64": 7500
+      "parts": 567,
+      "bytes_b64": 7708
     },
     {
       "key": "-20_-45",
@@ -2633,8 +2636,8 @@
       "tz": -45,
       "center_x_studs": -34821.43,
       "center_z_studs": -79464.29,
-      "parts": 978,
-      "bytes_b64": 12940
+      "parts": 992,
+      "bytes_b64": 13108
     },
     {
       "key": "-20_-44",
@@ -2642,8 +2645,8 @@
       "tz": -44,
       "center_x_studs": -34821.43,
       "center_z_studs": -77678.57,
-      "parts": 859,
-      "bytes_b64": 11752
+      "parts": 867,
+      "bytes_b64": 11872
     },
     {
       "key": "-20_-43",
@@ -2651,8 +2654,8 @@
       "tz": -43,
       "center_x_studs": -34821.43,
       "center_z_studs": -75892.86,
-      "parts": 623,
-      "bytes_b64": 8504
+      "parts": 657,
+      "bytes_b64": 8820
     },
     {
       "key": "-20_-42",
@@ -2678,8 +2681,8 @@
       "tz": -40,
       "center_x_studs": -34821.43,
       "center_z_studs": -70535.71,
-      "parts": 707,
-      "bytes_b64": 9620
+      "parts": 721,
+      "bytes_b64": 9780
     },
     {
       "key": "-20_-39",
@@ -2687,8 +2690,8 @@
       "tz": -39,
       "center_x_studs": -34821.43,
       "center_z_studs": -68750.0,
-      "parts": 1046,
-      "bytes_b64": 13824
+      "parts": 1054,
+      "bytes_b64": 13952
     },
     {
       "key": "-20_-38",
@@ -2696,8 +2699,8 @@
       "tz": -38,
       "center_x_studs": -34821.43,
       "center_z_studs": -66964.29,
-      "parts": 783,
-      "bytes_b64": 10836
+      "parts": 791,
+      "bytes_b64": 10952
     },
     {
       "key": "-20_-37",
@@ -2705,8 +2708,8 @@
       "tz": -37,
       "center_x_studs": -34821.43,
       "center_z_studs": -65178.57,
-      "parts": 820,
-      "bytes_b64": 11020
+      "parts": 830,
+      "bytes_b64": 11148
     },
     {
       "key": "-20_-36",
@@ -2714,8 +2717,8 @@
       "tz": -36,
       "center_x_studs": -34821.43,
       "center_z_studs": -63392.86,
-      "parts": 910,
-      "bytes_b64": 12096
+      "parts": 988,
+      "bytes_b64": 12792
     },
     {
       "key": "-20_-35",
@@ -2723,8 +2726,8 @@
       "tz": -35,
       "center_x_studs": -34821.43,
       "center_z_studs": -61607.14,
-      "parts": 1464,
-      "bytes_b64": 18864
+      "parts": 1646,
+      "bytes_b64": 20248
     },
     {
       "key": "-20_-34",
@@ -2732,8 +2735,8 @@
       "tz": -34,
       "center_x_studs": -34821.43,
       "center_z_studs": -59821.43,
-      "parts": 1953,
-      "bytes_b64": 23784
+      "parts": 2217,
+      "bytes_b64": 25752
     },
     {
       "key": "-20_-33",
@@ -2741,8 +2744,8 @@
       "tz": -33,
       "center_x_studs": -34821.43,
       "center_z_studs": -58035.71,
-      "parts": 1358,
-      "bytes_b64": 16884
+      "parts": 1430,
+      "bytes_b64": 17516
     },
     {
       "key": "-20_-32",
@@ -2750,8 +2753,8 @@
       "tz": -32,
       "center_x_studs": -34821.43,
       "center_z_studs": -56250.0,
-      "parts": 686,
-      "bytes_b64": 9496
+      "parts": 782,
+      "bytes_b64": 10356
     },
     {
       "key": "-20_-31",
@@ -2768,8 +2771,8 @@
       "tz": -30,
       "center_x_studs": -34821.43,
       "center_z_studs": -52678.57,
-      "parts": 604,
-      "bytes_b64": 8220
+      "parts": 714,
+      "bytes_b64": 9144
     },
     {
       "key": "-20_-29",
@@ -2777,8 +2780,8 @@
       "tz": -29,
       "center_x_studs": -34821.43,
       "center_z_studs": -50892.86,
-      "parts": 640,
-      "bytes_b64": 8740
+      "parts": 742,
+      "bytes_b64": 9588
     },
     {
       "key": "-20_-28",
@@ -2786,8 +2789,8 @@
       "tz": -28,
       "center_x_studs": -34821.43,
       "center_z_studs": -49107.14,
-      "parts": 664,
-      "bytes_b64": 8768
+      "parts": 702,
+      "bytes_b64": 9176
     },
     {
       "key": "-20_-27",
@@ -2795,8 +2798,8 @@
       "tz": -27,
       "center_x_studs": -34821.43,
       "center_z_studs": -47321.43,
-      "parts": 416,
-      "bytes_b64": 5472
+      "parts": 478,
+      "bytes_b64": 6060
     },
     {
       "key": "-20_-26",
@@ -2804,8 +2807,8 @@
       "tz": -26,
       "center_x_studs": -34821.43,
       "center_z_studs": -45535.71,
-      "parts": 863,
-      "bytes_b64": 11760
+      "parts": 965,
+      "bytes_b64": 12608
     },
     {
       "key": "-20_-25",
@@ -2813,8 +2816,8 @@
       "tz": -25,
       "center_x_studs": -34821.43,
       "center_z_studs": -43750.0,
-      "parts": 1238,
-      "bytes_b64": 15956
+      "parts": 1364,
+      "bytes_b64": 16992
     },
     {
       "key": "-20_-24",
@@ -2831,8 +2834,8 @@
       "tz": -23,
       "center_x_studs": -34821.43,
       "center_z_studs": -40178.57,
-      "parts": 791,
-      "bytes_b64": 10448
+      "parts": 895,
+      "bytes_b64": 11340
     },
     {
       "key": "-20_-22",
@@ -2858,8 +2861,8 @@
       "tz": -20,
       "center_x_studs": -34821.43,
       "center_z_studs": -34821.43,
-      "parts": 640,
-      "bytes_b64": 8784
+      "parts": 648,
+      "bytes_b64": 8936
     },
     {
       "key": "-20_-19",
@@ -3020,8 +3023,8 @@
       "tz": -46,
       "center_x_studs": -33035.71,
       "center_z_studs": -81250.0,
-      "parts": 631,
-      "bytes_b64": 8476
+      "parts": 657,
+      "bytes_b64": 8696
     },
     {
       "key": "-19_-45",
@@ -3029,8 +3032,8 @@
       "tz": -45,
       "center_x_studs": -33035.71,
       "center_z_studs": -79464.29,
-      "parts": 620,
-      "bytes_b64": 8512
+      "parts": 624,
+      "bytes_b64": 8604
     },
     {
       "key": "-19_-44",
@@ -3038,8 +3041,8 @@
       "tz": -44,
       "center_x_studs": -33035.71,
       "center_z_studs": -77678.57,
-      "parts": 397,
-      "bytes_b64": 5452
+      "parts": 399,
+      "bytes_b64": 5512
     },
     {
       "key": "-19_-43",
@@ -3047,8 +3050,8 @@
       "tz": -43,
       "center_x_studs": -33035.71,
       "center_z_studs": -75892.86,
-      "parts": 685,
-      "bytes_b64": 9444
+      "parts": 705,
+      "bytes_b64": 9636
     },
     {
       "key": "-19_-42",
@@ -3056,8 +3059,8 @@
       "tz": -42,
       "center_x_studs": -33035.71,
       "center_z_studs": -74107.14,
-      "parts": 913,
-      "bytes_b64": 12412
+      "parts": 935,
+      "bytes_b64": 12612
     },
     {
       "key": "-19_-41",
@@ -3065,8 +3068,8 @@
       "tz": -41,
       "center_x_studs": -33035.71,
       "center_z_studs": -72321.43,
-      "parts": 594,
-      "bytes_b64": 8056
+      "parts": 620,
+      "bytes_b64": 8320
     },
     {
       "key": "-19_-40",
@@ -3074,8 +3077,8 @@
       "tz": -40,
       "center_x_studs": -33035.71,
       "center_z_studs": -70535.71,
-      "parts": 754,
-      "bytes_b64": 10092
+      "parts": 774,
+      "bytes_b64": 10292
     },
     {
       "key": "-19_-39",
@@ -3092,8 +3095,8 @@
       "tz": -38,
       "center_x_studs": -33035.71,
       "center_z_studs": -66964.29,
-      "parts": 624,
-      "bytes_b64": 8488
+      "parts": 630,
+      "bytes_b64": 8580
     },
     {
       "key": "-19_-37",
@@ -3101,8 +3104,8 @@
       "tz": -37,
       "center_x_studs": -33035.71,
       "center_z_studs": -65178.57,
-      "parts": 870,
-      "bytes_b64": 11832
+      "parts": 876,
+      "bytes_b64": 11928
     },
     {
       "key": "-19_-36",
@@ -3110,8 +3113,8 @@
       "tz": -36,
       "center_x_studs": -33035.71,
       "center_z_studs": -63392.86,
-      "parts": 1143,
-      "bytes_b64": 15072
+      "parts": 1153,
+      "bytes_b64": 15196
     },
     {
       "key": "-19_-35",
@@ -3119,8 +3122,8 @@
       "tz": -35,
       "center_x_studs": -33035.71,
       "center_z_studs": -61607.14,
-      "parts": 1592,
-      "bytes_b64": 20776
+      "parts": 1642,
+      "bytes_b64": 21236
     },
     {
       "key": "-19_-34",
@@ -3128,8 +3131,8 @@
       "tz": -34,
       "center_x_studs": -33035.71,
       "center_z_studs": -59821.43,
-      "parts": 880,
-      "bytes_b64": 11184
+      "parts": 951,
+      "bytes_b64": 11804
     },
     {
       "key": "-19_-33",
@@ -3137,8 +3140,8 @@
       "tz": -33,
       "center_x_studs": -33035.71,
       "center_z_studs": -58035.71,
-      "parts": 1733,
-      "bytes_b64": 20792
+      "parts": 1897,
+      "bytes_b64": 22060
     },
     {
       "key": "-19_-32",
@@ -3146,8 +3149,8 @@
       "tz": -32,
       "center_x_studs": -33035.71,
       "center_z_studs": -56250.0,
-      "parts": 2191,
-      "bytes_b64": 27476
+      "parts": 2341,
+      "bytes_b64": 28720
     },
     {
       "key": "-19_-31",
@@ -3155,8 +3158,8 @@
       "tz": -31,
       "center_x_studs": -33035.71,
       "center_z_studs": -54464.29,
-      "parts": 1237,
-      "bytes_b64": 15164
+      "parts": 1267,
+      "bytes_b64": 15492
     },
     {
       "key": "-19_-30",
@@ -3164,8 +3167,8 @@
       "tz": -30,
       "center_x_studs": -33035.71,
       "center_z_studs": -52678.57,
-      "parts": 658,
-      "bytes_b64": 8940
+      "parts": 772,
+      "bytes_b64": 9880
     },
     {
       "key": "-19_-29",
@@ -3173,8 +3176,8 @@
       "tz": -29,
       "center_x_studs": -33035.71,
       "center_z_studs": -50892.86,
-      "parts": 830,
-      "bytes_b64": 10844
+      "parts": 920,
+      "bytes_b64": 11656
     },
     {
       "key": "-19_-28",
@@ -3182,8 +3185,8 @@
       "tz": -28,
       "center_x_studs": -33035.71,
       "center_z_studs": -49107.14,
-      "parts": 926,
-      "bytes_b64": 12476
+      "parts": 964,
+      "bytes_b64": 12892
     },
     {
       "key": "-19_-27",
@@ -3200,8 +3203,8 @@
       "tz": -26,
       "center_x_studs": -33035.71,
       "center_z_studs": -45535.71,
-      "parts": 727,
-      "bytes_b64": 9684
+      "parts": 839,
+      "bytes_b64": 10604
     },
     {
       "key": "-19_-25",
@@ -3209,8 +3212,8 @@
       "tz": -25,
       "center_x_studs": -33035.71,
       "center_z_studs": -43750.0,
-      "parts": 935,
-      "bytes_b64": 12332
+      "parts": 1121,
+      "bytes_b64": 13804
     },
     {
       "key": "-19_-24",
@@ -3218,8 +3221,8 @@
       "tz": -24,
       "center_x_studs": -33035.71,
       "center_z_studs": -41964.29,
-      "parts": 699,
-      "bytes_b64": 9292
+      "parts": 778,
+      "bytes_b64": 9956
     },
     {
       "key": "-19_-23",
@@ -3227,8 +3230,8 @@
       "tz": -23,
       "center_x_studs": -33035.71,
       "center_z_studs": -40178.57,
-      "parts": 773,
-      "bytes_b64": 9928
+      "parts": 889,
+      "bytes_b64": 10856
     },
     {
       "key": "-19_-22",
@@ -3452,8 +3455,8 @@
       "tz": -42,
       "center_x_studs": -31250.0,
       "center_z_studs": -74107.14,
-      "parts": 688,
-      "bytes_b64": 9272
+      "parts": 712,
+      "bytes_b64": 9488
     },
     {
       "key": "-18_-41",
@@ -3461,8 +3464,8 @@
       "tz": -41,
       "center_x_studs": -31250.0,
       "center_z_studs": -72321.43,
-      "parts": 512,
-      "bytes_b64": 6960
+      "parts": 516,
+      "bytes_b64": 7052
     },
     {
       "key": "-18_-40",
@@ -3497,8 +3500,8 @@
       "tz": -37,
       "center_x_studs": -31250.0,
       "center_z_studs": -65178.57,
-      "parts": 782,
-      "bytes_b64": 10628
+      "parts": 800,
+      "bytes_b64": 10876
     },
     {
       "key": "-18_-36",
@@ -3506,8 +3509,8 @@
       "tz": -36,
       "center_x_studs": -31250.0,
       "center_z_studs": -63392.86,
-      "parts": 1680,
-      "bytes_b64": 21496
+      "parts": 1834,
+      "bytes_b64": 22772
     },
     {
       "key": "-18_-35",
@@ -3515,8 +3518,8 @@
       "tz": -35,
       "center_x_studs": -31250.0,
       "center_z_studs": -61607.14,
-      "parts": 1945,
-      "bytes_b64": 24876
+      "parts": 2185,
+      "bytes_b64": 26724
     },
     {
       "key": "-18_-34",
@@ -3524,8 +3527,8 @@
       "tz": -34,
       "center_x_studs": -31250.0,
       "center_z_studs": -59821.43,
-      "parts": 962,
-      "bytes_b64": 12520
+      "parts": 1049,
+      "bytes_b64": 13264
     },
     {
       "key": "-18_-33",
@@ -3542,8 +3545,8 @@
       "tz": -32,
       "center_x_studs": -31250.0,
       "center_z_studs": -56250.0,
-      "parts": 1642,
-      "bytes_b64": 21496
+      "parts": 1804,
+      "bytes_b64": 22820
     },
     {
       "key": "-18_-31",
@@ -3551,8 +3554,8 @@
       "tz": -31,
       "center_x_studs": -31250.0,
       "center_z_studs": -54464.29,
-      "parts": 1455,
-      "bytes_b64": 18292
+      "parts": 1527,
+      "bytes_b64": 18960
     },
     {
       "key": "-18_-30",
@@ -3560,8 +3563,8 @@
       "tz": -30,
       "center_x_studs": -31250.0,
       "center_z_studs": -52678.57,
-      "parts": 1942,
-      "bytes_b64": 24340
+      "parts": 2151,
+      "bytes_b64": 25960
     },
     {
       "key": "-18_-29",
@@ -3569,8 +3572,8 @@
       "tz": -29,
       "center_x_studs": -31250.0,
       "center_z_studs": -50892.86,
-      "parts": 3310,
-      "bytes_b64": 39276
+      "parts": 3723,
+      "bytes_b64": 42392
     },
     {
       "key": "-18_-28",
@@ -3578,8 +3581,8 @@
       "tz": -28,
       "center_x_studs": -31250.0,
       "center_z_studs": -49107.14,
-      "parts": 3233,
-      "bytes_b64": 37200
+      "parts": 3846,
+      "bytes_b64": 41492
     },
     {
       "key": "-18_-27",
@@ -3587,8 +3590,8 @@
       "tz": -27,
       "center_x_studs": -31250.0,
       "center_z_studs": -47321.43,
-      "parts": 4239,
-      "bytes_b64": 48428
+      "parts": 4927,
+      "bytes_b64": 53328
     },
     {
       "key": "-18_-26",
@@ -3596,8 +3599,8 @@
       "tz": -26,
       "center_x_studs": -31250.0,
       "center_z_studs": -45535.71,
-      "parts": 1843,
-      "bytes_b64": 23648
+      "parts": 2216,
+      "bytes_b64": 26408
     },
     {
       "key": "-18_-25",
@@ -3605,8 +3608,8 @@
       "tz": -25,
       "center_x_studs": -31250.0,
       "center_z_studs": -43750.0,
-      "parts": 3683,
-      "bytes_b64": 42840
+      "parts": 4261,
+      "bytes_b64": 47012
     },
     {
       "key": "-18_-24",
@@ -3614,8 +3617,8 @@
       "tz": -24,
       "center_x_studs": -31250.0,
       "center_z_studs": -41964.29,
-      "parts": 1183,
-      "bytes_b64": 15652
+      "parts": 1359,
+      "bytes_b64": 17036
     },
     {
       "key": "-18_-23",
@@ -3821,8 +3824,8 @@
       "tz": -46,
       "center_x_studs": -29464.29,
       "center_z_studs": -81250.0,
-      "parts": 481,
-      "bytes_b64": 6520
+      "parts": 487,
+      "bytes_b64": 6628
     },
     {
       "key": "-17_-45",
@@ -3830,8 +3833,8 @@
       "tz": -45,
       "center_x_studs": -29464.29,
       "center_z_studs": -79464.29,
-      "parts": 568,
-      "bytes_b64": 7668
+      "parts": 580,
+      "bytes_b64": 7816
     },
     {
       "key": "-17_-44",
@@ -3848,8 +3851,8 @@
       "tz": -43,
       "center_x_studs": -29464.29,
       "center_z_studs": -75892.86,
-      "parts": 494,
-      "bytes_b64": 6892
+      "parts": 498,
+      "bytes_b64": 6980
     },
     {
       "key": "-17_-42",
@@ -3857,8 +3860,8 @@
       "tz": -42,
       "center_x_studs": -29464.29,
       "center_z_studs": -74107.14,
-      "parts": 511,
-      "bytes_b64": 7220
+      "parts": 519,
+      "bytes_b64": 7332
     },
     {
       "key": "-17_-41",
@@ -3875,8 +3878,8 @@
       "tz": -40,
       "center_x_studs": -29464.29,
       "center_z_studs": -70535.71,
-      "parts": 559,
-      "bytes_b64": 7364
+      "parts": 589,
+      "bytes_b64": 7636
     },
     {
       "key": "-17_-39",
@@ -3884,8 +3887,8 @@
       "tz": -39,
       "center_x_studs": -29464.29,
       "center_z_studs": -68750.0,
-      "parts": 533,
-      "bytes_b64": 7056
+      "parts": 539,
+      "bytes_b64": 7156
     },
     {
       "key": "-17_-38",
@@ -3902,8 +3905,8 @@
       "tz": -37,
       "center_x_studs": -29464.29,
       "center_z_studs": -65178.57,
-      "parts": 605,
-      "bytes_b64": 8392
+      "parts": 625,
+      "bytes_b64": 8576
     },
     {
       "key": "-17_-36",
@@ -3911,8 +3914,8 @@
       "tz": -36,
       "center_x_studs": -29464.29,
       "center_z_studs": -63392.86,
-      "parts": 586,
-      "bytes_b64": 7908
+      "parts": 594,
+      "bytes_b64": 8036
     },
     {
       "key": "-17_-35",
@@ -3920,8 +3923,8 @@
       "tz": -35,
       "center_x_studs": -29464.29,
       "center_z_studs": -61607.14,
-      "parts": 545,
-      "bytes_b64": 7216
+      "parts": 609,
+      "bytes_b64": 7768
     },
     {
       "key": "-17_-34",
@@ -3929,8 +3932,8 @@
       "tz": -34,
       "center_x_studs": -29464.29,
       "center_z_studs": -59821.43,
-      "parts": 668,
-      "bytes_b64": 8732
+      "parts": 786,
+      "bytes_b64": 9700
     },
     {
       "key": "-17_-33",
@@ -3938,8 +3941,8 @@
       "tz": -33,
       "center_x_studs": -29464.29,
       "center_z_studs": -58035.71,
-      "parts": 566,
-      "bytes_b64": 7812
+      "parts": 590,
+      "bytes_b64": 8024
     },
     {
       "key": "-17_-32",
@@ -3947,8 +3950,8 @@
       "tz": -32,
       "center_x_studs": -29464.29,
       "center_z_studs": -56250.0,
-      "parts": 599,
-      "bytes_b64": 8084
+      "parts": 623,
+      "bytes_b64": 8328
     },
     {
       "key": "-17_-31",
@@ -3956,8 +3959,8 @@
       "tz": -31,
       "center_x_studs": -29464.29,
       "center_z_studs": -54464.29,
-      "parts": 613,
-      "bytes_b64": 7964
+      "parts": 739,
+      "bytes_b64": 9000
     },
     {
       "key": "-17_-30",
@@ -3965,8 +3968,8 @@
       "tz": -30,
       "center_x_studs": -29464.29,
       "center_z_studs": -52678.57,
-      "parts": 2066,
-      "bytes_b64": 25568
+      "parts": 2280,
+      "bytes_b64": 27252
     },
     {
       "key": "-17_-29",
@@ -3974,8 +3977,8 @@
       "tz": -29,
       "center_x_studs": -29464.29,
       "center_z_studs": -50892.86,
-      "parts": 3257,
-      "bytes_b64": 38336
+      "parts": 3884,
+      "bytes_b64": 42748
     },
     {
       "key": "-17_-28",
@@ -3983,8 +3986,8 @@
       "tz": -28,
       "center_x_studs": -29464.29,
       "center_z_studs": -49107.14,
-      "parts": 2841,
-      "bytes_b64": 33776
+      "parts": 3329,
+      "bytes_b64": 36892
     },
     {
       "key": "-17_-27",
@@ -3992,8 +3995,8 @@
       "tz": -27,
       "center_x_studs": -29464.29,
       "center_z_studs": -47321.43,
-      "parts": 3138,
-      "bytes_b64": 37108
+      "parts": 3554,
+      "bytes_b64": 40164
     },
     {
       "key": "-17_-26",
@@ -4001,8 +4004,8 @@
       "tz": -26,
       "center_x_studs": -29464.29,
       "center_z_studs": -45535.71,
-      "parts": 4258,
-      "bytes_b64": 46852
+      "parts": 5064,
+      "bytes_b64": 52564
     },
     {
       "key": "-17_-25",
@@ -4010,8 +4013,8 @@
       "tz": -25,
       "center_x_studs": -29464.29,
       "center_z_studs": -43750.0,
-      "parts": 3593,
-      "bytes_b64": 40204
+      "parts": 4410,
+      "bytes_b64": 45876
     },
     {
       "key": "-17_-24",
@@ -4019,8 +4022,8 @@
       "tz": -24,
       "center_x_studs": -29464.29,
       "center_z_studs": -41964.29,
-      "parts": 546,
-      "bytes_b64": 7420
+      "parts": 548,
+      "bytes_b64": 7464
     },
     {
       "key": "-17_-23",
@@ -4226,8 +4229,8 @@
       "tz": -46,
       "center_x_studs": -27678.57,
       "center_z_studs": -81250.0,
-      "parts": 448,
-      "bytes_b64": 6072
+      "parts": 454,
+      "bytes_b64": 6164
     },
     {
       "key": "-16_-45",
@@ -4235,8 +4238,8 @@
       "tz": -45,
       "center_x_studs": -27678.57,
       "center_z_studs": -79464.29,
-      "parts": 555,
-      "bytes_b64": 7528
+      "parts": 571,
+      "bytes_b64": 7704
     },
     {
       "key": "-16_-44",
@@ -4307,8 +4310,8 @@
       "tz": -37,
       "center_x_studs": -27678.57,
       "center_z_studs": -65178.57,
-      "parts": 640,
-      "bytes_b64": 8700
+      "parts": 674,
+      "bytes_b64": 8992
     },
     {
       "key": "-16_-36",
@@ -4316,8 +4319,8 @@
       "tz": -36,
       "center_x_studs": -27678.57,
       "center_z_studs": -63392.86,
-      "parts": 525,
-      "bytes_b64": 7112
+      "parts": 611,
+      "bytes_b64": 7836
     },
     {
       "key": "-16_-35",
@@ -4325,8 +4328,8 @@
       "tz": -35,
       "center_x_studs": -27678.57,
       "center_z_studs": -61607.14,
-      "parts": 755,
-      "bytes_b64": 9740
+      "parts": 967,
+      "bytes_b64": 11388
     },
     {
       "key": "-16_-34",
@@ -4334,8 +4337,8 @@
       "tz": -34,
       "center_x_studs": -27678.57,
       "center_z_studs": -59821.43,
-      "parts": 558,
-      "bytes_b64": 7760
+      "parts": 564,
+      "bytes_b64": 7848
     },
     {
       "key": "-16_-33",
@@ -4361,8 +4364,8 @@
       "tz": -31,
       "center_x_studs": -27678.57,
       "center_z_studs": -54464.29,
-      "parts": 382,
-      "bytes_b64": 5136
+      "parts": 388,
+      "bytes_b64": 5256
     },
     {
       "key": "-16_-30",
@@ -4370,8 +4373,8 @@
       "tz": -30,
       "center_x_studs": -27678.57,
       "center_z_studs": -52678.57,
-      "parts": 873,
-      "bytes_b64": 11728
+      "parts": 1019,
+      "bytes_b64": 12936
     },
     {
       "key": "-16_-29",
@@ -4379,8 +4382,8 @@
       "tz": -29,
       "center_x_studs": -27678.57,
       "center_z_studs": -50892.86,
-      "parts": 3034,
-      "bytes_b64": 36828
+      "parts": 3421,
+      "bytes_b64": 39124
     },
     {
       "key": "-16_-28",
@@ -4388,8 +4391,8 @@
       "tz": -28,
       "center_x_studs": -27678.57,
       "center_z_studs": -49107.14,
-      "parts": 3343,
-      "bytes_b64": 37808
+      "parts": 4082,
+      "bytes_b64": 43136
     },
     {
       "key": "-16_-27",
@@ -4397,8 +4400,8 @@
       "tz": -27,
       "center_x_studs": -27678.57,
       "center_z_studs": -47321.43,
-      "parts": 4204,
-      "bytes_b64": 47748
+      "parts": 4955,
+      "bytes_b64": 53260
     },
     {
       "key": "-16_-26",
@@ -4406,8 +4409,8 @@
       "tz": -26,
       "center_x_studs": -27678.57,
       "center_z_studs": -45535.71,
-      "parts": 3509,
-      "bytes_b64": 39460
+      "parts": 4089,
+      "bytes_b64": 43744
     },
     {
       "key": "-16_-25",
@@ -4415,8 +4418,8 @@
       "tz": -25,
       "center_x_studs": -27678.57,
       "center_z_studs": -43750.0,
-      "parts": 4225,
-      "bytes_b64": 49164
+      "parts": 4872,
+      "bytes_b64": 53880
     },
     {
       "key": "-16_-24",
@@ -4424,8 +4427,8 @@
       "tz": -24,
       "center_x_studs": -27678.57,
       "center_z_studs": -41964.29,
-      "parts": 1881,
-      "bytes_b64": 24888
+      "parts": 2114,
+      "bytes_b64": 26760
     },
     {
       "key": "-16_-23",
@@ -4469,8 +4472,8 @@
       "tz": -19,
       "center_x_studs": -27678.57,
       "center_z_studs": -33035.71,
-      "parts": 422,
-      "bytes_b64": 5500
+      "parts": 438,
+      "bytes_b64": 5680
     },
     {
       "key": "-16_-18",
@@ -4667,8 +4670,8 @@
       "tz": -37,
       "center_x_studs": -25892.86,
       "center_z_studs": -65178.57,
-      "parts": 472,
-      "bytes_b64": 6428
+      "parts": 502,
+      "bytes_b64": 6700
     },
     {
       "key": "-15_-36",
@@ -4676,8 +4679,8 @@
       "tz": -36,
       "center_x_studs": -25892.86,
       "center_z_studs": -63392.86,
-      "parts": 1009,
-      "bytes_b64": 13412
+      "parts": 1083,
+      "bytes_b64": 14056
     },
     {
       "key": "-15_-35",
@@ -4685,8 +4688,8 @@
       "tz": -35,
       "center_x_studs": -25892.86,
       "center_z_studs": -61607.14,
-      "parts": 837,
-      "bytes_b64": 10596
+      "parts": 967,
+      "bytes_b64": 11608
     },
     {
       "key": "-15_-34",
@@ -4730,8 +4733,8 @@
       "tz": -30,
       "center_x_studs": -25892.86,
       "center_z_studs": -52678.57,
-      "parts": 451,
-      "bytes_b64": 6252
+      "parts": 491,
+      "bytes_b64": 6684
     },
     {
       "key": "-15_-29",
@@ -4739,8 +4742,8 @@
       "tz": -29,
       "center_x_studs": -25892.86,
       "center_z_studs": -50892.86,
-      "parts": 872,
-      "bytes_b64": 11752
+      "parts": 973,
+      "bytes_b64": 12592
     },
     {
       "key": "-15_-28",
@@ -4748,8 +4751,8 @@
       "tz": -28,
       "center_x_studs": -25892.86,
       "center_z_studs": -49107.14,
-      "parts": 3229,
-      "bytes_b64": 37812
+      "parts": 3904,
+      "bytes_b64": 42524
     },
     {
       "key": "-15_-27",
@@ -4757,8 +4760,8 @@
       "tz": -27,
       "center_x_studs": -25892.86,
       "center_z_studs": -47321.43,
-      "parts": 3374,
-      "bytes_b64": 38408
+      "parts": 4041,
+      "bytes_b64": 43220
     },
     {
       "key": "-15_-26",
@@ -4766,8 +4769,8 @@
       "tz": -26,
       "center_x_studs": -25892.86,
       "center_z_studs": -45535.71,
-      "parts": 3918,
-      "bytes_b64": 46076
+      "parts": 4688,
+      "bytes_b64": 51740
     },
     {
       "key": "-15_-25",
@@ -4775,8 +4778,8 @@
       "tz": -25,
       "center_x_studs": -25892.86,
       "center_z_studs": -43750.0,
-      "parts": 5454,
-      "bytes_b64": 61772
+      "parts": 5408,
+      "bytes_b64": 61036
     },
     {
       "key": "-15_-24",
@@ -4784,8 +4787,8 @@
       "tz": -24,
       "center_x_studs": -25892.86,
       "center_z_studs": -41964.29,
-      "parts": 4301,
-      "bytes_b64": 50776
+      "parts": 5044,
+      "bytes_b64": 56172
     },
     {
       "key": "-15_-23",
@@ -4793,8 +4796,8 @@
       "tz": -23,
       "center_x_studs": -25892.86,
       "center_z_studs": -40178.57,
-      "parts": 650,
-      "bytes_b64": 8724
+      "parts": 693,
+      "bytes_b64": 9116
     },
     {
       "key": "-15_-22",
@@ -4802,8 +4805,8 @@
       "tz": -22,
       "center_x_studs": -25892.86,
       "center_z_studs": -38392.86,
-      "parts": 647,
-      "bytes_b64": 8948
+      "parts": 661,
+      "bytes_b64": 9140
     },
     {
       "key": "-15_-21",
@@ -4820,8 +4823,8 @@
       "tz": -20,
       "center_x_studs": -25892.86,
       "center_z_studs": -34821.43,
-      "parts": 625,
-      "bytes_b64": 8268
+      "parts": 653,
+      "bytes_b64": 8524
     },
     {
       "key": "-15_-19",
@@ -4946,8 +4949,8 @@
       "tz": -39,
       "center_x_studs": -24107.14,
       "center_z_studs": -68750.0,
-      "parts": 67,
-      "bytes_b64": 1120
+      "parts": 73,
+      "bytes_b64": 1204
     },
     {
       "key": "-14_-38",
@@ -4955,8 +4958,8 @@
       "tz": -38,
       "center_x_studs": -24107.14,
       "center_z_studs": -66964.29,
-      "parts": 74,
-      "bytes_b64": 1308
+      "parts": 78,
+      "bytes_b64": 1392
     },
     {
       "key": "-14_-37",
@@ -4982,8 +4985,8 @@
       "tz": -35,
       "center_x_studs": -24107.14,
       "center_z_studs": -61607.14,
-      "parts": 297,
-      "bytes_b64": 4308
+      "parts": 344,
+      "bytes_b64": 4744
     },
     {
       "key": "-14_-34",
@@ -5009,8 +5012,8 @@
       "tz": -32,
       "center_x_studs": -24107.14,
       "center_z_studs": -56250.0,
-      "parts": 727,
-      "bytes_b64": 9692
+      "parts": 757,
+      "bytes_b64": 9952
     },
     {
       "key": "-14_-31",
@@ -5018,8 +5021,8 @@
       "tz": -31,
       "center_x_studs": -24107.14,
       "center_z_studs": -54464.29,
-      "parts": 600,
-      "bytes_b64": 8164
+      "parts": 620,
+      "bytes_b64": 8332
     },
     {
       "key": "-14_-30",
@@ -5027,8 +5030,8 @@
       "tz": -30,
       "center_x_studs": -24107.14,
       "center_z_studs": -52678.57,
-      "parts": 737,
-      "bytes_b64": 9836
+      "parts": 775,
+      "bytes_b64": 10180
     },
     {
       "key": "-14_-29",
@@ -5045,8 +5048,8 @@
       "tz": -28,
       "center_x_studs": -24107.14,
       "center_z_studs": -49107.14,
-      "parts": 1745,
-      "bytes_b64": 21908
+      "parts": 2270,
+      "bytes_b64": 25628
     },
     {
       "key": "-14_-27",
@@ -5054,8 +5057,8 @@
       "tz": -27,
       "center_x_studs": -24107.14,
       "center_z_studs": -47321.43,
-      "parts": 3628,
-      "bytes_b64": 41316
+      "parts": 4177,
+      "bytes_b64": 45176
     },
     {
       "key": "-14_-26",
@@ -5063,8 +5066,8 @@
       "tz": -26,
       "center_x_studs": -24107.14,
       "center_z_studs": -45535.71,
-      "parts": 1983,
-      "bytes_b64": 25628
+      "parts": 2203,
+      "bytes_b64": 27396
     },
     {
       "key": "-14_-25",
@@ -5072,8 +5075,8 @@
       "tz": -25,
       "center_x_studs": -24107.14,
       "center_z_studs": -43750.0,
-      "parts": 3564,
-      "bytes_b64": 42600
+      "parts": 4086,
+      "bytes_b64": 46436
     },
     {
       "key": "-14_-24",
@@ -5081,8 +5084,8 @@
       "tz": -24,
       "center_x_studs": -24107.14,
       "center_z_studs": -41964.29,
-      "parts": 3103,
-      "bytes_b64": 37192
+      "parts": 3564,
+      "bytes_b64": 40036
     },
     {
       "key": "-14_-23",
@@ -5090,8 +5093,8 @@
       "tz": -23,
       "center_x_studs": -24107.14,
       "center_z_studs": -40178.57,
-      "parts": 2683,
-      "bytes_b64": 33324
+      "parts": 2946,
+      "bytes_b64": 35336
     },
     {
       "key": "-14_-22",
@@ -5099,8 +5102,8 @@
       "tz": -22,
       "center_x_studs": -24107.14,
       "center_z_studs": -38392.86,
-      "parts": 1424,
-      "bytes_b64": 18792
+      "parts": 1444,
+      "bytes_b64": 19056
     },
     {
       "key": "-14_-21",
@@ -5108,8 +5111,8 @@
       "tz": -21,
       "center_x_studs": -24107.14,
       "center_z_studs": -36607.14,
-      "parts": 704,
-      "bytes_b64": 9644
+      "parts": 722,
+      "bytes_b64": 9828
     },
     {
       "key": "-14_-20",
@@ -5117,8 +5120,8 @@
       "tz": -20,
       "center_x_studs": -24107.14,
       "center_z_studs": -34821.43,
-      "parts": 934,
-      "bytes_b64": 12456
+      "parts": 944,
+      "bytes_b64": 12588
     },
     {
       "key": "-14_-19",
@@ -5252,8 +5255,8 @@
       "tz": -32,
       "center_x_studs": -22321.43,
       "center_z_studs": -56250.0,
-      "parts": 218,
-      "bytes_b64": 3284
+      "parts": 226,
+      "bytes_b64": 3392
     },
     {
       "key": "-13_-31",
@@ -5279,8 +5282,8 @@
       "tz": -29,
       "center_x_studs": -22321.43,
       "center_z_studs": -50892.86,
-      "parts": 1512,
-      "bytes_b64": 19440
+      "parts": 1631,
+      "bytes_b64": 20416
     },
     {
       "key": "-13_-28",
@@ -5288,8 +5291,8 @@
       "tz": -28,
       "center_x_studs": -22321.43,
       "center_z_studs": -49107.14,
-      "parts": 5264,
-      "bytes_b64": 59060
+      "parts": 5932,
+      "bytes_b64": 63124
     },
     {
       "key": "-13_-27",
@@ -5297,8 +5300,8 @@
       "tz": -27,
       "center_x_studs": -22321.43,
       "center_z_studs": -47321.43,
-      "parts": 4699,
-      "bytes_b64": 52472
+      "parts": 5256,
+      "bytes_b64": 56440
     },
     {
       "key": "-13_-26",
@@ -5306,8 +5309,8 @@
       "tz": -26,
       "center_x_studs": -22321.43,
       "center_z_studs": -45535.71,
-      "parts": 4143,
-      "bytes_b64": 48604
+      "parts": 4552,
+      "bytes_b64": 51744
     },
     {
       "key": "-13_-25",
@@ -5315,8 +5318,8 @@
       "tz": -25,
       "center_x_studs": -22321.43,
       "center_z_studs": -43750.0,
-      "parts": 3431,
-      "bytes_b64": 40268
+      "parts": 3709,
+      "bytes_b64": 42468
     },
     {
       "key": "-13_-24",
@@ -5324,8 +5327,8 @@
       "tz": -24,
       "center_x_studs": -22321.43,
       "center_z_studs": -41964.29,
-      "parts": 570,
-      "bytes_b64": 7848
+      "parts": 596,
+      "bytes_b64": 8160
     },
     {
       "key": "-13_-23",
@@ -5333,8 +5336,8 @@
       "tz": -23,
       "center_x_studs": -22321.43,
       "center_z_studs": -40178.57,
-      "parts": 2495,
-      "bytes_b64": 31348
+      "parts": 2807,
+      "bytes_b64": 33780
     },
     {
       "key": "-13_-22",
@@ -5504,8 +5507,8 @@
       "tz": -28,
       "center_x_studs": -20535.71,
       "center_z_studs": -49107.14,
-      "parts": 276,
-      "bytes_b64": 3784
+      "parts": 310,
+      "bytes_b64": 4168
     },
     {
       "key": "-12_-27",
@@ -5513,8 +5516,8 @@
       "tz": -27,
       "center_x_studs": -20535.71,
       "center_z_studs": -47321.43,
-      "parts": 1291,
-      "bytes_b64": 16320
+      "parts": 1434,
+      "bytes_b64": 17488
     },
     {
       "key": "-12_-26",
@@ -5522,8 +5525,8 @@
       "tz": -26,
       "center_x_studs": -20535.71,
       "center_z_studs": -45535.71,
-      "parts": 717,
-      "bytes_b64": 8704
+      "parts": 752,
+      "bytes_b64": 9052
     },
     {
       "key": "-12_-25",
@@ -5549,8 +5552,8 @@
       "tz": -23,
       "center_x_studs": -20535.71,
       "center_z_studs": -40178.57,
-      "parts": 604,
-      "bytes_b64": 8192
+      "parts": 646,
+      "bytes_b64": 8624
     },
     {
       "key": "-12_-22",
@@ -5630,8 +5633,8 @@
       "tz": -14,
       "center_x_studs": -20535.71,
       "center_z_studs": -24107.14,
-      "parts": 465,
-      "bytes_b64": 6124
+      "parts": 475,
+      "bytes_b64": 6240
     },
     {
       "key": "-12_-13",
@@ -5738,8 +5741,8 @@
       "tz": -27,
       "center_x_studs": -18750.0,
       "center_z_studs": -47321.43,
-      "parts": 570,
-      "bytes_b64": 7924
+      "parts": 644,
+      "bytes_b64": 8572
     },
     {
       "key": "-11_-26",
@@ -5747,8 +5750,8 @@
       "tz": -26,
       "center_x_studs": -18750.0,
       "center_z_studs": -45535.71,
-      "parts": 1299,
-      "bytes_b64": 15736
+      "parts": 1521,
+      "bytes_b64": 17376
     },
     {
       "key": "-11_-25",
@@ -5756,8 +5759,8 @@
       "tz": -25,
       "center_x_studs": -18750.0,
       "center_z_studs": -43750.0,
-      "parts": 1203,
-      "bytes_b64": 15868
+      "parts": 1372,
+      "bytes_b64": 17160
     },
     {
       "key": "-11_-24",
@@ -5765,8 +5768,8 @@
       "tz": -24,
       "center_x_studs": -18750.0,
       "center_z_studs": -41964.29,
-      "parts": 579,
-      "bytes_b64": 7860
+      "parts": 644,
+      "bytes_b64": 8492
     },
     {
       "key": "-11_-23",
@@ -5855,8 +5858,8 @@
       "tz": -14,
       "center_x_studs": -18750.0,
       "center_z_studs": -24107.14,
-      "parts": 442,
-      "bytes_b64": 6064
+      "parts": 452,
+      "bytes_b64": 6188
     },
     {
       "key": "-11_-13",
@@ -5963,8 +5966,8 @@
       "tz": -29,
       "center_x_studs": -16964.29,
       "center_z_studs": -50892.86,
-      "parts": 514,
-      "bytes_b64": 7016
+      "parts": 534,
+      "bytes_b64": 7272
     },
     {
       "key": "-10_-28",
@@ -5972,8 +5975,8 @@
       "tz": -28,
       "center_x_studs": -16964.29,
       "center_z_studs": -49107.14,
-      "parts": 648,
-      "bytes_b64": 8668
+      "parts": 774,
+      "bytes_b64": 9656
     },
     {
       "key": "-10_-27",
@@ -5981,8 +5984,8 @@
       "tz": -27,
       "center_x_studs": -16964.29,
       "center_z_studs": -47321.43,
-      "parts": 573,
-      "bytes_b64": 7744
+      "parts": 613,
+      "bytes_b64": 8136
     },
     {
       "key": "-10_-26",
@@ -5990,8 +5993,8 @@
       "tz": -26,
       "center_x_studs": -16964.29,
       "center_z_studs": -45535.71,
-      "parts": 1884,
-      "bytes_b64": 24032
+      "parts": 2078,
+      "bytes_b64": 25520
     },
     {
       "key": "-10_-25",
@@ -5999,8 +6002,8 @@
       "tz": -25,
       "center_x_studs": -16964.29,
       "center_z_studs": -43750.0,
-      "parts": 2381,
-      "bytes_b64": 29132
+      "parts": 2733,
+      "bytes_b64": 31756
     },
     {
       "key": "-10_-24",
@@ -6008,8 +6011,8 @@
       "tz": -24,
       "center_x_studs": -16964.29,
       "center_z_studs": -41964.29,
-      "parts": 1563,
-      "bytes_b64": 20012
+      "parts": 1687,
+      "bytes_b64": 21048
     },
     {
       "key": "-10_-23",
@@ -6170,8 +6173,8 @@
       "tz": -30,
       "center_x_studs": -15178.57,
       "center_z_studs": -52678.57,
-      "parts": 1362,
-      "bytes_b64": 17232
+      "parts": 1694,
+      "bytes_b64": 19676
     },
     {
       "key": "-9_-29",
@@ -6179,8 +6182,8 @@
       "tz": -29,
       "center_x_studs": -15178.57,
       "center_z_studs": -50892.86,
-      "parts": 525,
-      "bytes_b64": 6916
+      "parts": 637,
+      "bytes_b64": 7868
     },
     {
       "key": "-9_-28",
@@ -6188,8 +6191,8 @@
       "tz": -28,
       "center_x_studs": -15178.57,
       "center_z_studs": -49107.14,
-      "parts": 544,
-      "bytes_b64": 7480
+      "parts": 580,
+      "bytes_b64": 7908
     },
     {
       "key": "-9_-27",
@@ -6206,8 +6209,8 @@
       "tz": -26,
       "center_x_studs": -15178.57,
       "center_z_studs": -45535.71,
-      "parts": 2178,
-      "bytes_b64": 27200
+      "parts": 2444,
+      "bytes_b64": 29244
     },
     {
       "key": "-9_-25",
@@ -6215,8 +6218,8 @@
       "tz": -25,
       "center_x_studs": -15178.57,
       "center_z_studs": -43750.0,
-      "parts": 1674,
-      "bytes_b64": 20584
+      "parts": 1911,
+      "bytes_b64": 22372
     },
     {
       "key": "-9_-24",
@@ -6224,8 +6227,8 @@
       "tz": -24,
       "center_x_studs": -15178.57,
       "center_z_studs": -41964.29,
-      "parts": 585,
-      "bytes_b64": 7848
+      "parts": 637,
+      "bytes_b64": 8292
     },
     {
       "key": "-9_-23",
@@ -6332,8 +6335,8 @@
       "tz": -30,
       "center_x_studs": -13392.86,
       "center_z_studs": -52678.57,
-      "parts": 3440,
-      "bytes_b64": 40804
+      "parts": 4079,
+      "bytes_b64": 45492
     },
     {
       "key": "-8_-29",
@@ -6341,8 +6344,8 @@
       "tz": -29,
       "center_x_studs": -13392.86,
       "center_z_studs": -50892.86,
-      "parts": 827,
-      "bytes_b64": 11156
+      "parts": 958,
+      "bytes_b64": 12184
     },
     {
       "key": "-8_-28",
@@ -6359,8 +6362,8 @@
       "tz": -27,
       "center_x_studs": -13392.86,
       "center_z_studs": -47321.43,
-      "parts": 478,
-      "bytes_b64": 6772
+      "parts": 490,
+      "bytes_b64": 6948
     },
     {
       "key": "-8_-26",
@@ -6368,8 +6371,8 @@
       "tz": -26,
       "center_x_studs": -13392.86,
       "center_z_studs": -45535.71,
-      "parts": 356,
-      "bytes_b64": 4908
+      "parts": 434,
+      "bytes_b64": 5584
     },
     {
       "key": "-8_-25",
