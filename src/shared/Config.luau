@@ -38,25 +38,65 @@ Config.AdminUserIds = {
 	5150379521,
 }
 
--- Iluminação Dia / Noite
+-- Iluminação Dia / Noite (PBR + pós-processamento)
 Config.Lighting = {
 	Day = {
 		ClockTime = 14,
-		Brightness = 2.2,
-		OutdoorAmbient = Color3.fromRGB(115, 125, 135),
-		AtmosphereDensity = 0.24,
+		Brightness = 2.4,
+		Ambient = Color3.fromRGB(70, 78, 88),
+		OutdoorAmbient = Color3.fromRGB(115, 125, 138),
+		EnvironmentDiffuseScale = 0.85,
+		EnvironmentSpecularScale = 0.9,
+		ShadowSoftness = 0.25,
+		ColorShift_Top = Color3.fromRGB(255, 248, 232),
+		AtmosphereDensity = 0.28,
 		AtmosphereColor = Color3.fromRGB(199, 218, 236),
 		AtmosphereDecay = Color3.fromRGB(120, 145, 175),
-		AtmosphereHaze = 1.2,
+		AtmosphereHaze = 1.6,
+		ColorCorrection = {
+			Brightness = 0.02,
+			Contrast = 0.08,
+			Saturation = 0.06,
+			TintColor = Color3.fromRGB(255, 252, 246),
+		},
+		Bloom = {
+			Intensity = 0.22,
+			Size = 24,
+			Threshold = 1.35,
+		},
+		SunRays = {
+			Intensity = 0.08,
+			Spread = 0.75,
+		},
 	},
 	Night = {
 		ClockTime = 21.5,
 		Brightness = 0.65,
-		OutdoorAmbient = Color3.fromRGB(35, 45, 65),
-		AtmosphereDensity = 0.34,
+		Ambient = Color3.fromRGB(24, 30, 44),
+		OutdoorAmbient = Color3.fromRGB(38, 48, 70),
+		EnvironmentDiffuseScale = 0.45,
+		EnvironmentSpecularScale = 0.6,
+		ShadowSoftness = 0.35,
+		ColorShift_Top = Color3.fromRGB(140, 165, 210),
+		AtmosphereDensity = 0.36,
 		AtmosphereColor = Color3.fromRGB(28, 38, 58),
 		AtmosphereDecay = Color3.fromRGB(18, 24, 40),
-		AtmosphereHaze = 2.0,
+		AtmosphereHaze = 2.4,
+		ColorCorrection = {
+			Brightness = -0.02,
+			Contrast = 0.1,
+			Saturation = -0.05,
+			TintColor = Color3.fromRGB(228, 238, 255),
+		},
+		Bloom = {
+			Intensity = 0.45,
+			Size = 28,
+			Threshold = 1.1,
+		},
+		SunRays = {
+			Intensity = 0.02,
+			Spread = 0.6,
+		},
 	},
 }
 

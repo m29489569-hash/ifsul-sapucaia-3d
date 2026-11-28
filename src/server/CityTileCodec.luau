@@ -114,6 +114,9 @@ function CityTileCodec.DecodeAndBuildTile(
 		local sz = buffer.readu16(buf, szOff + o2) / 20
 		local yaw = (buffer.readu16(buf, yawOff + o2) / 65536) * TWO_PI
 
+		local isGroundGrass = catId == 1 and matId == 3
+		local isTreeCanopy = isGroundGrass and sx < 40 and sz < 40 and pType ~= PART_WEDGE
+
 		local part: BasePart
 		if pType == PART_WEDGE then
 			part = Instance.new("WedgePart")
@@ -121,14 +124,14 @@ function CityTileCodec.DecodeAndBuildTile(
 			local p = Instance.new("Part")
 			p.TopSurface = Enum.SurfaceType.Smooth
 			p.BottomSurface = Enum.SurfaceType.Smooth
-			if pType == PART_CYLINDER then
+			if pType == PART_CYLINDER and not isTreeCanopy then
 				p.Shape = Enum.PartType.Cylinder
 			end
 			part = p
 		end
 
 		part.Anchored = true
-		part.CanCollide = bit32.band(flags, FLAG_COLLIDE) ~= 0
+		part.CanCollide = if isTreeCanopy then false else bit32.band(flags, FLAG_COLLIDE) ~= 0
 		part.CanTouch = false
 		part.CanQuery = bit32.band(flags, FLAG_CAN_QUERY) ~= 0
 		part.CastShadow = bit32.band(flags, FLAG_SHADOW) ~= 0
@@ -136,10 +139,22 @@ function CityTileCodec.DecodeAndBuildTile(
 		if matId == 7 then
 			part.Reflectance = 0.18
 		end
-		part.Color = Color3.fromRGB(cr, cg, cb)
+
+		local color = Color3.fromRGB(cr, cg, cb)
+		if isGroundGrass and sx >= 40 then
+			color = color:Lerp(Color3.fromRGB(92, 126, 62), 0.25)
+		end
+		part.Color = color
 
 		local cf = CFrame.new(px, py, pz) * CFrame.Angles(0, yaw, 0)
-		if pType == PART_CYLINDER then
+		if isTreeCanopy then
+			part.Size = Vector3.new(sx, sy, sz)
+			part.CFrame = cf
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Scale = Vector3.new(1.12, 0.9, 1.12)
+			mesh.Parent = part
+		elseif pType == PART_CYLINDER then
 			part.Size = Vector3.new(sy, sx, sz)
 			part.CFrame = cf * ROT_CYLINDER
 		else

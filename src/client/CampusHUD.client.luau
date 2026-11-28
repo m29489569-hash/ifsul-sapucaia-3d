@@ -461,7 +461,12 @@ local function applyLocalLighting(night: boolean)
 	local preset = if night then Config.Lighting.Night else Config.Lighting.Day
 	Lighting.ClockTime = preset.ClockTime
 	Lighting.Brightness = preset.Brightness
+	Lighting.Ambient = preset.Ambient
 	Lighting.OutdoorAmbient = preset.OutdoorAmbient
+	Lighting.EnvironmentDiffuseScale = preset.EnvironmentDiffuseScale
+	Lighting.EnvironmentSpecularScale = preset.EnvironmentSpecularScale
+	Lighting.ShadowSoftness = preset.ShadowSoftness
+	Lighting.ColorShift_Top = preset.ColorShift_Top
 	Lighting.GeographicLatitude = Config.GeographicLatitude
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -470,6 +475,27 @@ local function applyLocalLighting(night: boolean)
 		atmosphere.Color = preset.AtmosphereColor
 		atmosphere.Decay = preset.AtmosphereDecay
 		atmosphere.Haze = preset.AtmosphereHaze
+	end
+
+	local colorCorrection = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	if colorCorrection then
+		colorCorrection.Brightness = preset.ColorCorrection.Brightness
+		colorCorrection.Contrast = preset.ColorCorrection.Contrast
+		colorCorrection.Saturation = preset.ColorCorrection.Saturation
+		colorCorrection.TintColor = preset.ColorCorrection.TintColor
+	end
+
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if bloom then
+		bloom.Intensity = preset.Bloom.Intensity
+		bloom.Size = preset.Bloom.Size
+		bloom.Threshold = preset.Bloom.Threshold
+	end
+
+	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if sunRays then
+		sunRays.Intensity = preset.SunRays.Intensity
+		sunRays.Spread = preset.SunRays.Spread
 	end
 
 	ensureLightsBinding()
