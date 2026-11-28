@@ -6,13 +6,27 @@ local CityStyle = {}
 CityStyle.METERS_PER_STUD = 0.28
 CityStyle.STUDS_PER_METER = 1 / 0.28
 
-CityStyle.LoadRadiusMeters = 1500
-CityStyle.UnloadRadiusMeters = 1800
+-- Histerese de 300 m entre carga e descarga evita "piscar" de tiles na borda do raio.
+CityStyle.LoadRadiusMeters = 850
+CityStyle.UnloadRadiusMeters = 1150
 CityStyle.LoadRadiusStuds = CityStyle.LoadRadiusMeters * CityStyle.STUDS_PER_METER
 CityStyle.UnloadRadiusStuds = CityStyle.UnloadRadiusMeters * CityStyle.STUDS_PER_METER
 
 CityStyle.CheckIntervalSeconds = 2.0
+-- Intervalo curto usado enquanto ainda houver tiles candidatos pendentes (ex.: após teleporte).
+CityStyle.PendingStepIntervalSeconds = 0.2
 CityStyle.TileBatchYieldSize = 450
+
+-- Orçamento por ciclo de streaming: no máximo N tiles iniciados por passo.
+CityStyle.MaxTilesPerStep = 2
+-- Tempo máximo (ms) de instanciação/descarga por frame antes de ceder com task.wait().
+CityStyle.MaxDecodeMsPerFrame = 6
+-- Orçamento maior para o carregamento imediato de destino de teleporte.
+CityStyle.TeleportDecodeMsPerFrame = 12
+
+-- Limites do pool de instâncias reutilizáveis (evita crescimento infinito de memória).
+CityStyle.PoolMaxParts = 8000
+CityStyle.PoolMaxWedges = 2000
 
 CityStyle.Materials = {
 	[1] = Enum.Material.SmoothPlastic,

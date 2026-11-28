@@ -1,5 +1,6 @@
 --!strict
 -- Decodificador do formato binario IFC2 (SoA + Zstd + Base64) por tile de 500m.
+-- Inclui pool de Parts/WedgeParts reutilizáveis e orçamento de tempo por frame.
 
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,7 +9,6 @@ local CityStyle = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("
 
 local CityTileCodec = {}
 
-local PART_BLOCK = 1
 local PART_CYLINDER = 2
 local PART_WEDGE = 5
 
@@ -18,10 +18,92 @@ local FLAG_CAN_QUERY = 4
 
 local ROT_CYLINDER = CFrame.Angles(0, 0, math.pi * 0.5)
 local TWO_PI = math.pi * 2
+local TIME_CHECK_EVERY = 32
 
 export type YieldBudget = {
 	count: number,
+	frameStart: number?,
+	maxMs: number?,
 }
+
+-- ===================== Pool de instâncias =====================
+
+local partPool: { Part } = {}
+local wedgePool: { WedgePart } = {}
+local poolStats = { created = 0, reused = 0, released = 0, discarded = 0 }
+
+local function newPart(): Part
+	local p = Instance.new("Part")
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Anchored = true
+	p.CanTouch = false
+	poolStats.created += 1
+	return p
+end
+
+local function newWedge(): WedgePart
+	local w = Instance.new("WedgePart")
+	w.Anchored = true
+	w.CanTouch = false
+	poolStats.created += 1
+	return w
+end
+
+local function acquirePart(): Part
+	local n = #partPool
+	if n > 0 then
+		local p = partPool[n]
+		partPool[n] = nil
+		poolStats.reused += 1
+		return p
+	end
+	return newPart()
+end
+
+local function acquireWedge(): WedgePart
+	local n = #wedgePool
+	if n > 0 then
+		local w = wedgePool[n]
+		wedgePool[n] = nil
+		poolStats.reused += 1
+		return w
+	end
+	return newWedge()
+end
+
+local function resetPooled(part: BasePart)
+	part.Parent = nil
+	part:ClearAllChildren() -- remove SpecialMesh de copas de árvores
+	part.Reflectance = 0
+	part.Transparency = 0
+	part.CanCollide = true
+	part.CanQuery = true
+	part.CastShadow = true
+	part.Anchored = true
+	part.CanTouch = false
+	if part:IsA("Part") then
+		part.Shape = Enum.PartType.Block
+	end
+end
+
+-- ===================== Orçamento por frame =====================
+
+local function frameBudgetExceeded(counter: YieldBudget): boolean
+	local start = counter.frameStart
+	if not start then
+		counter.frameStart = os.clock()
+		return false
+	end
+	local maxMs = counter.maxMs or CityStyle.MaxDecodeMsPerFrame
+	return (os.clock() - start) * 1000 >= maxMs
+end
+
+local function yieldFrame(counter: YieldBudget)
+	counter.count = 0
+	task.wait()
+	counter.frameStart = os.clock()
+end
 
 local function flushBucketToFolder(bucket: { BasePart }, targetFolder: Folder)
 	for _, part in ipairs(bucket) do
@@ -30,6 +112,59 @@ local function flushBucketToFolder(bucket: { BasePart }, targetFolder: Folder)
 	table.clear(bucket)
 end
 
+function CityTileCodec.GetPoolStats(): { [string]: number }
+	return {
+		parts = #partPool,
+		wedges = #wedgePool,
+		created = poolStats.created,
+		reused = poolStats.reused,
+		released = poolStats.released,
+		discarded = poolStats.discarded,
+	}
+end
+
+-- Devolve as parts de um tile ao pool (até o limite) e destrói o Model vazio.
+function CityTileCodec.ReleaseModel(model: Model, budget: YieldBudget?)
+	local counter: YieldBudget = budget or { count = 0 }
+	counter.frameStart = os.clock()
+
+	-- Remove do Workspace de uma vez (uma única operação de replicação).
+	model.Parent = nil
+
+	local maxParts = CityStyle.PoolMaxParts
+	local maxWedges = CityStyle.PoolMaxWedges
+	local descendants = model:GetDescendants()
+	for i, inst in ipairs(descendants) do
+		local cls = inst.ClassName
+		if cls == "Part" then
+			if #partPool < maxParts then
+				local p = inst :: Part
+				resetPooled(p)
+				table.insert(partPool, p)
+				poolStats.released += 1
+			else
+				poolStats.discarded += 1
+			end
+		elseif cls == "WedgePart" then
+			if #wedgePool < maxWedges then
+				local w = inst :: WedgePart
+				resetPooled(w)
+				table.insert(wedgePool, w)
+				poolStats.released += 1
+			else
+				poolStats.discarded += 1
+			end
+		end
+		if i % 256 == 0 and frameBudgetExceeded(counter) then
+			yieldFrame(counter)
+		end
+	end
+
+	model:Destroy()
+end
+
+-- ===================== Decodificação =====================
+
 function CityTileCodec.DecodeAndBuildTile(
 	cityFolder: Folder,
 	tileKey: string,
@@ -37,7 +172,9 @@ function CityTileCodec.DecodeAndBuildTile(
 	budget: YieldBudget?
 ): (Model, number)
 	local existing = cityFolder:FindFirstChild(tileKey)
-	if existing then
+	if existing and existing:IsA("Model") then
+		CityTileCodec.ReleaseModel(existing, budget)
+	elseif existing then
 		existing:Destroy()
 	end
 
@@ -49,15 +186,14 @@ function CityTileCodec.DecodeAndBuildTile(
 		error("CityTileCodec: magic invalido para tile " .. tileKey .. ": " .. magic)
 	end
 
-	local _tx = buffer.readi16(buf, 4)
-	local _tz = buffer.readi16(buf, 6)
 	local ox = buffer.readf32(buf, 8)
 	local oz = buffer.readf32(buf, 12)
 	local n = buffer.readu32(buf, 16)
 
 	local model = Instance.new("Model")
 	model.Name = tileKey
-	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	-- Default permite streaming granular (StreamingEnabled) em vez de replicar o tile inteiro de uma vez.
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Default
 
 	local catFolders: { [number]: Folder } = {}
 	for cid, cname in pairs(CityStyle.Categories) do
@@ -86,6 +222,7 @@ function CityTileCodec.DecodeAndBuildTile(
 	local yawOff = off; off += n * 2
 
 	local counter: YieldBudget = budget or { count = 0 }
+	counter.frameStart = os.clock()
 	local batchLimit = CityStyle.TileBatchYieldSize
 	local pendingByCat: { [number]: { BasePart } } = {
 		[1] = {},
@@ -119,14 +256,12 @@ function CityTileCodec.DecodeAndBuildTile(
 
 		local part: BasePart
 		if pType == PART_WEDGE then
-			part = Instance.new("WedgePart")
+			part = acquireWedge()
 		else
-			local p = Instance.new("Part")
-			p.TopSurface = Enum.SurfaceType.Smooth
-			p.BottomSurface = Enum.SurfaceType.Smooth
-			if pType == PART_CYLINDER and not isTreeCanopy then
-				p.Shape = Enum.PartType.Cylinder
-			end
+			local p = acquirePart()
+			p.Shape = if pType == PART_CYLINDER and not isTreeCanopy
+				then Enum.PartType.Cylinder
+				else Enum.PartType.Block
 			part = p
 		end
 
@@ -136,9 +271,7 @@ function CityTileCodec.DecodeAndBuildTile(
 		part.CanQuery = bit32.band(flags, FLAG_CAN_QUERY) ~= 0
 		part.CastShadow = bit32.band(flags, FLAG_SHADOW) ~= 0
 		part.Material = materials[matId] or Enum.Material.SmoothPlastic
-		if matId == 7 then
-			part.Reflectance = 0.18
-		end
+		part.Reflectance = if matId == 7 then 0.18 else 0
 
 		local color = Color3.fromRGB(cr, cg, cb)
 		if isGroundGrass and sx >= 40 then
@@ -166,14 +299,16 @@ function CityTileCodec.DecodeAndBuildTile(
 		table.insert(bucket, part)
 		counter.count += 1
 
-		if counter.count >= batchLimit then
+		if
+			counter.count >= batchLimit
+			or (counter.count % TIME_CHECK_EVERY == 0 and frameBudgetExceeded(counter))
+		then
 			for cid, bkt in pairs(pendingByCat) do
 				if #bkt > 0 then
 					flushBucketToFolder(bkt, catFolders[cid] or catFolders[4])
 				end
 			end
-			counter.count = 0
-			task.wait()
+			yieldFrame(counter)
 		end
 	end
 

@@ -26,6 +26,7 @@ export type CityEntry = {
 	folder: Folder,
 	tilesFolder: Folder,
 	tiles: { TileMeta },
+	metaByKey: { [string]: TileMeta },
 	loaded: { [string]: Model },
 	loading: { [string]: boolean },
 }
@@ -33,6 +34,17 @@ export type CityEntry = {
 type TileLookupRef = {
 	entry: CityEntry,
 	meta: TileMeta,
+}
+
+type LoadCandidate = {
+	ref: TileLookupRef,
+	dist: number,
+}
+
+type UnloadItem = {
+	entry: CityEntry,
+	key: string,
+	model: Model,
 }
 
 local CityManager = {}
@@ -100,6 +112,7 @@ local function ensureInitialized()
 				local loaded: { [string]: Model } = {}
 				for _, child in ipairs((wsFolder :: Folder):GetChildren()) do
 					if child:IsA("Model") then
+						child.ModelStreamingMode = Enum.ModelStreamingMode.Default
 						loaded[child.Name] = child
 					end
 				end
@@ -109,12 +122,14 @@ local function ensureInitialized()
 					folder = wsFolder :: Folder,
 					tilesFolder = tilesFolder,
 					tiles = decoded.tiles :: { TileMeta },
+					metaByKey = {},
 					loaded = loaded,
 					loading = {},
 				}
 				table.insert(cities, entry)
 
 				for _, meta in ipairs(entry.tiles) do
+					entry.metaByKey[meta.key] = meta
 					local tx, tz = parseTileCoords(meta)
 					local coordKey = tostring(tx) .. "_" .. tostring(tz)
 					local list = tilesByCoord[coordKey]
@@ -183,33 +198,99 @@ function CityManager.GetCities(): { CityEntry }
 	return cities
 end
 
-function CityManager.StepStreaming(positions: { Vector3 })
+-- Executa um passo de streaming e retorna quantos tiles candidatos ficaram pendentes.
+function CityManager.StepStreaming(positions: { Vector3 }): number
 	ensureInitialized()
 	if #cities == 0 then
-		return
+		return 0
 	end
 
 	local loadR = CityStyle.LoadRadiusStuds
 	local unloadR = CityStyle.UnloadRadiusStuds
 	local now = os.clock()
 
+	-- 1) Descarga: itera apenas os tiles ativos e devolve suas parts ao pool.
+	local toUnload: { UnloadItem } = {}
 	for _, entry in ipairs(cities) do
-		for _, meta in ipairs(entry.tiles) do
-			local d = minPlanarDistance(meta.center_x_studs, meta.center_z_studs, positions)
-			local existing = entry.loaded[meta.key]
-			local uid = tileUid(entry.name, meta.key)
-			if not existing and not entry.loading[meta.key] and d <= loadR then
-				loadSingleTile(entry, meta, streamBudget)
-			elseif existing and not entry.loading[meta.key] and d > unloadR then
-				local pinnedUntil = protectedUntil[uid]
-				if not pinnedUntil or now >= pinnedUntil then
-					protectedUntil[uid] = nil
-					existing:Destroy()
-					entry.loaded[meta.key] = nil
+		for key, model in pairs(entry.loaded) do
+			if not entry.loading[key] then
+				local meta = entry.metaByKey[key]
+				local d = if meta
+					then minPlanarDistance(meta.center_x_studs, meta.center_z_studs, positions)
+					else math.huge
+				if d > unloadR then
+					local uid = tileUid(entry.name, key)
+					local pinnedUntil = protectedUntil[uid]
+					if not pinnedUntil or now >= pinnedUntil then
+						protectedUntil[uid] = nil
+						table.insert(toUnload, { entry = entry, key = key, model = model })
+					end
 				end
 			end
 		end
 	end
+	for _, item in ipairs(toUnload) do
+		if item.entry.loaded[item.key] == item.model then
+			item.entry.loaded[item.key] = nil
+			CityTileCodec.ReleaseModel(item.model, streamBudget)
+		end
+	end
+
+	-- 2) Carga: consulta apenas as células (tx, tz) dentro do raio via grid espacial.
+	local loadM = CityStyle.LoadRadiusMeters
+	local mps = Config.METERS_PER_STUD
+	local candidates: { LoadCandidate } = {}
+	local seen: { [string]: boolean } = {}
+	for _, p in ipairs(positions) do
+		local xM = p.X * mps
+		local zM = p.Z * mps
+		local tx0 = math.floor((xM - loadM) / TILE_SIZE_M)
+		local tx1 = math.floor((xM + loadM) / TILE_SIZE_M)
+		local tz0 = math.floor((zM - loadM) / TILE_SIZE_M)
+		local tz1 = math.floor((zM + loadM) / TILE_SIZE_M)
+		for tx = tx0, tx1 do
+			for tz = tz0, tz1 do
+				local refs = tilesByCoord[tostring(tx) .. "_" .. tostring(tz)]
+				if refs then
+					for _, ref in ipairs(refs) do
+						local e = ref.entry
+						local key = ref.meta.key
+						if not e.loaded[key] and not e.loading[key] then
+							local uid = tileUid(e.name, key)
+							if not seen[uid] then
+								seen[uid] = true
+								local d = minPlanarDistance(ref.meta.center_x_studs, ref.meta.center_z_studs, positions)
+								if d <= loadR then
+									table.insert(candidates, { ref = ref, dist = d })
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- 3) Prioridade de dentro para fora + orçamento de tiles por ciclo.
+	table.sort(candidates, function(a: LoadCandidate, b: LoadCandidate): boolean
+		return a.dist < b.dist
+	end)
+
+	local maxPerStep = math.max(1, CityStyle.MaxTilesPerStep)
+	local started = 0
+	for _, c in ipairs(candidates) do
+		if started >= maxPerStep then
+			break
+		end
+		local e = c.ref.entry
+		local meta = c.ref.meta
+		if not e.loaded[meta.key] and not e.loading[meta.key] then
+			loadSingleTile(e, meta, streamBudget)
+			started += 1
+		end
+	end
+
+	return math.max(0, #candidates - started)
 end
 
 function CityManager.IsValidDestinationMeters(xM: number, zM: number): (boolean, string?)
@@ -264,8 +345,13 @@ function CityManager.EnsureAreaLoadedMeters(xM: number, zM: number)
 	local tx = math.floor(xM / TILE_SIZE_M)
 	local tz = math.floor(zM / TILE_SIZE_M)
 	local pinUntil = os.clock() + TELEPORT_PIN_SECONDS
-	local immediateBudget: CityTileCodec.YieldBudget = { count = 0 }
+	local immediateBudget: CityTileCodec.YieldBudget = {
+		count = 0,
+		maxMs = CityStyle.TeleportDecodeMsPerFrame,
+	}
 
+	type Target = { refs: { TileLookupRef }, order: number }
+	local targets: { Target } = {}
 	for dx = -1, 1 do
 		for dz = -1, 1 do
 			local ntx = tx + dx
@@ -280,12 +366,27 @@ function CityManager.EnsureAreaLoadedMeters(xM: number, zM: number)
 			if edgeDist <= 150 then
 				local refs = tilesByCoord[tostring(ntx) .. "_" .. tostring(ntz)]
 				if refs then
-					for _, ref in ipairs(refs) do
-						protectedUntil[tileUid(ref.entry.name, ref.meta.key)] = pinUntil
-						loadSingleTile(ref.entry, ref.meta, immediateBudget)
-					end
+					-- Tile central sempre primeiro (order = -1), vizinhos pela distância à borda.
+					local order = if dx == 0 and dz == 0 then -1 else edgeDist
+					table.insert(targets, { refs = refs, order = order })
 				end
 			end
+		end
+	end
+
+	table.sort(targets, function(a: Target, b: Target): boolean
+		return a.order < b.order
+	end)
+
+	-- Fixa todos antes de carregar para que o streaming não os descarregue no meio do processo.
+	for _, t in ipairs(targets) do
+		for _, ref in ipairs(t.refs) do
+			protectedUntil[tileUid(ref.entry.name, ref.meta.key)] = pinUntil
+		end
+	end
+	for _, t in ipairs(targets) do
+		for _, ref in ipairs(t.refs) do
+			loadSingleTile(ref.entry, ref.meta, immediateBudget)
 		end
 	end
 end

@@ -31,7 +31,8 @@ task.spawn(function()
 	end
 
 	while true do
-		CityManager.StepStreaming(collectPlayerPositions())
-		task.wait(CityStyle.CheckIntervalSeconds)
+		local pending = CityManager.StepStreaming(collectPlayerPositions())
+		-- Com tiles pendentes (ex.: após teleporte), repete em intervalo curto; caso contrário, intervalo normal.
+		task.wait(if pending > 0 then CityStyle.PendingStepIntervalSeconds else CityStyle.CheckIntervalSeconds)
 	end
 end)
