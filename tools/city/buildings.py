@@ -16,16 +16,21 @@ from shapely.strtree import STRtree
 
 from .codec import (
     CAT_BUILDINGS,
+    CAT_GROUND,
     CAT_ROADS,
     CAT_SIDEWALKS,
     FLAG_CAN_QUERY,
     FLAG_COLLIDE,
     FLAG_DETAIL,
     FLAG_SHADOW,
+    MAT_BRICK,
     MAT_CONCRETE,
+    MAT_GLASS,
+    MAT_GRASS,
     MAT_METAL,
     MAT_SLATE,
     MAT_SMOOTH_PLASTIC,
+    MAT_WOOD,
     PART_BLOCK,
     PART_CYLINDER,
     PART_WEDGE,
@@ -67,6 +72,34 @@ ROOF_PALETTE_TILE = [
     (144, 76, 56),   # telha escura
     (118, 120, 122), # fibrocimento
 ]
+
+WALL_PALETTE_BRICK = [
+    (172, 98, 74),   # tijolo ceramico classico
+    (154, 86, 66),   # tijolo queimado
+    (188, 118, 88),  # tijolo macico claro
+    (164, 108, 86),  # tijolo envelhecido
+]
+
+DOOR_PALETTE_WOOD = [
+    (112, 72, 44),   # imbuia / mogno
+    (138, 92, 56),   # cedro
+    (88, 56, 36),    # ipe tabaco
+]
+
+GLASS_PALETTE_COMMERCIAL = [
+    (46, 68, 88),    # vidro temperado azul-ardosia
+    (54, 74, 82),    # vidro esverdeado comercial
+    (48, 58, 72),    # vidro cinza-azulado
+    (62, 68, 76),    # vidro fume neutro
+]
+
+TREE_CANOPY_PALETTE = [
+    (46, 104, 42),   # verde mata escuro
+    (62, 122, 48),   # verde copa medio
+    (78, 132, 54),   # verde folha oliva
+]
+
+HOUSE_WINDOW_RGB = (42, 62, 82)
 
 
 @dataclass(slots=True)
@@ -203,9 +236,13 @@ def _estimate_height_and_kind(
         else:
             h = 6.8 + r * 6.0
 
-    if bclass in {"industrial", "warehouse", "manufacture"} or (area_m2 >= 450.0 and h <= 10.5):
+    if bclass in {"industrial", "warehouse", "manufacture"}:
         kind = "warehouse"
-    elif bclass in {"commercial", "retail", "supermarket", "office"} or h > 7.8 or area_m2 >= 280.0:
+    elif bclass in {"commercial", "retail", "supermarket", "office", "apartments", "civic", "public", "school", "hospital"}:
+        kind = "commercial_or_midrise"
+    elif area_m2 >= 450.0 and h <= 10.5:
+        kind = "warehouse"
+    elif h > 7.8 or area_m2 >= 280.0:
         kind = "commercial_or_midrise"
     else:
         kind = "house"
@@ -341,23 +378,44 @@ def build_buildings(
         h_ov = height_overrides.get(bid)
         height_m, kind = _estimate_height_and_kind(rec, geom.area, seed, h_ov)
 
+        mat_roll = (seed >> 4) % 20
         if kind == "warehouse":
-            w_rgb = WALL_PALETTE_INDUSTRIAL[seed % len(WALL_PALETTE_INDUSTRIAL)]
-            w_mat = MAT_CONCRETE
+            if mat_roll < 6:
+                w_rgb = WALL_PALETTE_BRICK[seed % len(WALL_PALETTE_BRICK)]
+                w_mat = MAT_BRICK
+            else:
+                w_rgb = WALL_PALETTE_INDUSTRIAL[seed % len(WALL_PALETTE_INDUSTRIAL)]
+                w_mat = MAT_CONCRETE
         elif kind == "commercial_or_midrise":
-            w_rgb = WALL_PALETTE_COMMERCIAL[seed % len(WALL_PALETTE_COMMERCIAL)]
-            w_mat = MAT_SMOOTH_PLASTIC
+            if height_m <= 12.5 and mat_roll < 3:
+                w_rgb = WALL_PALETTE_BRICK[seed % len(WALL_PALETTE_BRICK)]
+                w_mat = MAT_BRICK
+            elif mat_roll < 11:
+                w_rgb = WALL_PALETTE_COMMERCIAL[seed % len(WALL_PALETTE_COMMERCIAL)]
+                w_mat = MAT_CONCRETE
+            else:
+                w_rgb = WALL_PALETTE_COMMERCIAL[seed % len(WALL_PALETTE_COMMERCIAL)]
+                w_mat = MAT_SMOOTH_PLASTIC
         else:
-            w_rgb = WALL_PALETTE_RESIDENTIAL[seed % len(WALL_PALETTE_RESIDENTIAL)]
-            w_mat = MAT_CONCRETE
+            if mat_roll < 5:
+                w_rgb = WALL_PALETTE_BRICK[seed % len(WALL_PALETTE_BRICK)]
+                w_mat = MAT_BRICK
+            elif mat_roll < 15:
+                w_rgb = WALL_PALETTE_RESIDENTIAL[seed % len(WALL_PALETTE_RESIDENTIAL)]
+                w_mat = MAT_CONCRETE
+            else:
+                w_rgb = WALL_PALETTE_RESIDENTIAL[seed % len(WALL_PALETTE_RESIDENTIAL)]
+                w_mat = MAT_SMOOTH_PLASTIC
 
         roof_rgb = ROOF_PALETTE_TILE[(seed >> 8) % len(ROOF_PALETTE_TILE)]
 
-        # Variacao sutil de tom por edificio (determinstica) para quebrar a repeticao da paleta
+        # Variacao sutil de tom por edificio (deterministica) para quebrar a repeticao da paleta
         jitter = ((seed >> 16) % 15) - 7
         w_rgb = tuple(max(0, min(255, c + jitter)) for c in w_rgb)
-        trim_rgb = tuple(max(0, c - 55) for c in w_rgb)
-        win_rgb = (52, 78, 104)
+        if w_mat == MAT_BRICK:
+            trim_rgb = (206, 200, 190)
+        else:
+            trim_rgb = tuple(max(38, c - 52) for c in w_rgb)
 
         kept_any_box = False
         for box in valid_boxes:
@@ -366,6 +424,11 @@ def build_buildings(
             sy = height_m * STUDS_PER_METER
             cx_s = box.cx * STUDS_PER_METER
             cz_s = box.cz * STUDS_PER_METER
+
+            ux = math.cos(box.yaw_u)
+            uz = -math.sin(box.yaw_u)
+            vx = math.sin(box.yaw_u)
+            vz = math.cos(box.yaw_u)
 
             group_parts: list[TilePart] = [
                 TilePart(
@@ -386,40 +449,160 @@ def build_buildings(
                 )
             ]
 
-            # Detalhes baratos: rodape escuro + fita de janelas por andar (1 Part cada, envolvendo a fachada)
-            def _detail(center_y_m: float, h_m: float, grow_m: float, rgb: tuple[int, int, int]) -> TilePart:
+            def _box_detail(
+                u_m: float,
+                cy_m: float,
+                v_m: float,
+                su_m: float,
+                sy_m: float,
+                sv_m: float,
+                mat: int,
+                rgb: tuple[int, int, int],
+            ) -> TilePart:
+                wx_m = box.cx + ux * u_m + vx * v_m
+                wz_m = box.cz + uz * u_m + vz * v_m
                 return TilePart(
                     part_type=PART_BLOCK,
-                    material=MAT_SMOOTH_PLASTIC,
+                    material=mat,
                     category=CAT_BUILDINGS,
                     flags=FLAG_DETAIL,
                     r=rgb[0],
                     g=rgb[1],
                     b=rgb[2],
-                    px_studs=cx_s,
-                    py_studs=center_y_m * STUDS_PER_METER,
-                    pz_studs=cz_s,
-                    sx_studs=sx + grow_m * 2.0 * STUDS_PER_METER,
-                    sy_studs=h_m * STUDS_PER_METER,
-                    sz_studs=sz + grow_m * 2.0 * STUDS_PER_METER,
+                    px_studs=wx_m * STUDS_PER_METER,
+                    py_studs=cy_m * STUDS_PER_METER,
+                    pz_studs=wz_m * STUDS_PER_METER,
+                    sx_studs=su_m * STUDS_PER_METER,
+                    sy_studs=sy_m * STUDS_PER_METER,
+                    sz_studs=sv_m * STUDS_PER_METER,
                     yaw_rad=box.yaw_u,
                 )
 
-            group_parts.append(_detail(0.3, 0.6, 0.07, trim_rgb))
-            if kind != "warehouse" and min(box.width_u, box.depth_v) >= 3.5:
-                n_floors = max(1, min(8, int(round(height_m / 3.1))))
+            # Rodape fino em todo edificio
+            group_parts.append(
+                _box_detail(0.0, 0.22, 0.0, box.width_u + 0.10, 0.44, box.depth_v + 0.10, MAT_CONCRETE, trim_rgb)
+            )
+
+            has_parapet_crown = False
+            if kind == "house" and box.width_u >= 3.0:
+                # Escolhe a fachada do eixo principal voltada para a rua mais proxima (ou deterministica)
+                front_sign = 1.0 if ((seed >> 20) & 1) == 0 else -1.0
+                if road_tree is not None:
+                    probe_r = max(box.width_u, box.depth_v) * 0.5 + 28.0
+                    near_idxs = road_tree.query(
+                        shp_box(box.cx - probe_r, box.cz - probe_r, box.cx + probe_r, box.cz + probe_r)
+                    )
+                    if len(near_idxs) > 0:
+                        p_pos = Point(box.cx + vx * (box.depth_v * 0.5 + 1.5), box.cz + vz * (box.depth_v * 0.5 + 1.5))
+                        p_neg = Point(box.cx - vx * (box.depth_v * 0.5 + 1.5), box.cz - vz * (box.depth_v * 0.5 + 1.5))
+                        d_pos = min(clearance_list[idx].distance(p_pos) for idx in near_idxs)
+                        d_neg = min(clearance_list[idx].distance(p_neg) for idx in near_idxs)
+                        front_sign = 1.0 if d_pos <= d_neg else -1.0
+
+                face_v = front_sign * (box.depth_v * 0.5 + 0.045)
+                door_rgb = DOOR_PALETTE_WOOD[(seed >> 12) % len(DOOR_PALETTE_WOOD)]
+                door_h = min(2.10, height_m * 0.72)
+                door_w = min(0.95, box.width_u * 0.26)
+
+                if height_m >= 5.4 and box.width_u >= 5.0:
+                    # Sobrado: 1 porta + 1 janela no terreo e 2 janelas no pavimento superior (3 janelas no total)
+                    u_off = box.width_u * 0.24
+                    door_left = ((seed >> 22) & 1) == 0
+                    u_door = -u_off if door_left else u_off
+                    u_win1 = u_off if door_left else -u_off
+                    win_w = min(1.25, box.width_u * 0.26)
+                    win_h = 1.05
+                    group_parts.append(_box_detail(u_door, door_h * 0.5, face_v, door_w, door_h, 0.09, MAT_WOOD, door_rgb))
+                    group_parts.append(_box_detail(u_win1, 1.52, face_v, win_w, win_h, 0.08, MAT_GLASS, HOUSE_WINDOW_RGB))
+                    upper_cy = min(height_m - 0.85, 4.45)
+                    group_parts.append(_box_detail(-u_off, upper_cy, face_v, win_w, win_h, 0.08, MAT_GLASS, HOUSE_WINDOW_RGB))
+                    group_parts.append(_box_detail(u_off, upper_cy, face_v, win_w, win_h, 0.08, MAT_GLASS, HOUSE_WINDOW_RGB))
+                else:
+                    if box.width_u < 5.2:
+                        n_win = 1
+                    elif box.width_u < 8.8:
+                        n_win = 2
+                    else:
+                        n_win = 3
+                    n_slots = 1 + n_win
+                    usable_u = max(2.2, box.width_u - 1.1)
+                    slot_step = usable_u / n_slots
+                    door_slot = (seed >> 22) % n_slots
+                    win_w = min(1.30, max(0.75, slot_step * 0.55))
+                    win_h = min(1.08, max(0.75, height_m * 0.32))
+                    win_cy = min(height_m - win_h * 0.65, max(1.25, door_h - win_h * 0.5))
+                    for s_idx in range(n_slots):
+                        u_pos = -usable_u * 0.5 + (s_idx + 0.5) * slot_step
+                        if s_idx == door_slot:
+                            group_parts.append(
+                                _box_detail(u_pos, door_h * 0.5, face_v, door_w, door_h, 0.09, MAT_WOOD, door_rgb)
+                            )
+                        else:
+                            group_parts.append(
+                                _box_detail(u_pos, win_cy, face_v, win_w, win_h, 0.08, MAT_GLASS, HOUSE_WINDOW_RGB)
+                            )
+            elif kind == "commercial_or_midrise" and min(box.width_u, box.depth_v) >= 3.5:
+                glass_rgb = GLASS_PALETTE_COMMERCIAL[(seed >> 10) % len(GLASS_PALETTE_COMMERCIAL)]
+                n_floors = max(1, min(8, int(round(height_m / 3.2))))
                 floor_h = height_m / n_floors
-                win_h = min(1.2, floor_h * 0.36)
+
+                # Lajes de concreto finas (0.18 m) separando os pavimentos
+                if n_floors >= 2:
+                    for f in range(1, n_floors):
+                        group_parts.append(
+                            _box_detail(0.0, f * floor_h, 0.0, box.width_u + 0.16, 0.18, box.depth_v + 0.16, MAT_CONCRETE, trim_rgb)
+                        )
+                else:
+                    slab_y = min(height_m - 0.35, max(2.4, height_m * 0.76))
+                    group_parts.append(
+                        _box_detail(0.0, slab_y, 0.0, box.width_u + 0.16, 0.18, box.depth_v + 0.16, MAT_CONCRETE, trim_rgb)
+                    )
+
+                # Janelas em MAT_GLASS (com pilares solidos nos cantos)
                 for f in range(n_floors):
-                    group_parts.append(_detail(f * floor_h + floor_h * 0.58, win_h, 0.04, win_rgb))
+                    if n_floors >= 2:
+                        win_h = min(1.45, floor_h * 0.46)
+                        win_cy = f * floor_h + floor_h * 0.54
+                    else:
+                        slab_y = min(height_m - 0.35, max(2.4, height_m * 0.76))
+                        win_h = min(1.50, slab_y * 0.56)
+                        win_cy = slab_y * 0.50
+
+                    if box.width_u >= 9.0:
+                        corner_u = max(0.75, box.width_u * 0.08)
+                        pillar_u = max(0.80, box.width_u * 0.10)
+                        bay_w = max(1.4, (box.width_u - 2.0 * corner_u - pillar_u) * 0.5)
+                        bay_off = (pillar_u + bay_w) * 0.5
+                        group_parts.append(
+                            _box_detail(-bay_off, win_cy, 0.0, bay_w, win_h, box.depth_v + 0.08, MAT_GLASS, glass_rgb)
+                        )
+                        group_parts.append(
+                            _box_detail(bay_off, win_cy, 0.0, bay_w, win_h, box.depth_v + 0.08, MAT_GLASS, glass_rgb)
+                        )
+                    else:
+                        bay_w = max(1.6, box.width_u - 1.3)
+                        group_parts.append(
+                            _box_detail(0.0, win_cy, 0.0, bay_w, win_h, box.depth_v + 0.08, MAT_GLASS, glass_rgb)
+                        )
+
+                    if box.depth_v >= 7.0:
+                        bay_v = max(1.8, box.depth_v - max(1.6, box.depth_v * 0.24))
+                        group_parts.append(
+                            _box_detail(0.0, win_cy, 0.0, box.width_u + 0.08, win_h, bay_v, MAT_GLASS, glass_rgb)
+                        )
+
+                # Platibanda / moldura de topo em predios comerciais maiores
+                if height_m >= 7.5 or (box.width_u * box.depth_v) >= 180.0:
+                    has_parapet_crown = True
+                    group_parts.append(
+                        _box_detail(0.0, height_m + 0.16, 0.0, box.width_u + 0.24, 0.44, box.depth_v + 0.24, MAT_CONCRETE, trim_rgb)
+                    )
 
             # Cobertura por tipologia
             if kind == "house":
                 roof_h_m = min(1.5, max(0.7, box.depth_v * 0.22))
                 roof_sy = roof_h_m * STUDS_PER_METER
                 half_v_m = box.depth_v * 0.25 + 0.12
-                vx = math.sin(box.yaw_u)
-                vz = math.cos(box.yaw_u)
                 for side in (-1.0, 1.0):
                     w_yaw = box.yaw_u if side < 0 else (box.yaw_u + math.pi)
                     wx_s = (box.cx + vx * half_v_m * side) * STUDS_PER_METER
@@ -463,22 +646,24 @@ def build_buildings(
                     )
                 )
             else:
-                cap_sy = 0.28 * STUDS_PER_METER
+                cap_sy = (0.42 if has_parapet_crown else 0.28) * STUDS_PER_METER
+                cap_sx = max(1.0, (box.width_u - 0.60) * STUDS_PER_METER) if has_parapet_crown else (sx + 0.4)
+                cap_sz = max(1.0, (box.depth_v - 0.60) * STUDS_PER_METER) if has_parapet_crown else (sz + 0.4)
                 group_parts.append(
                     TilePart(
                         part_type=PART_BLOCK,
                         material=MAT_CONCRETE,
                         category=CAT_BUILDINGS,
                         flags=0,
-                        r=84,
-                        g=88,
-                        b=94,
+                        r=76,
+                        g=80,
+                        b=86,
                         px_studs=cx_s,
                         py_studs=sy + cap_sy * 0.5,
                         pz_studs=cz_s,
-                        sx_studs=sx + 0.4,
+                        sx_studs=cap_sx,
                         sy_studs=cap_sy,
-                        sz_studs=sz + 0.4,
+                        sz_studs=cap_sz,
                         yaw_rad=box.yaw_u,
                     )
                 )
@@ -504,3 +689,165 @@ def build_buildings(
             stats["kept_buildings"] += 1
 
     return parts, preview_polys, stats
+
+
+def build_trees(
+    boundary_xz: BaseGeometry,
+    campus_poly: BaseGeometry,
+    road_clearance_poly: BaseGeometry | list[BaseGeometry],
+    building_polys: list[Polygon],
+    extra_road_parts: list[TilePart] | None = None,
+    anchor_streets: list[dict[str, Any]] | None = None,
+    tile_size_m: float = 500.0,
+    grid_m: float = 31.0,
+    max_trees_per_tile: int = 200,
+    existing_tile_counts: dict[tuple[int, int], int] | None = None,
+    max_tile_parts: int = 6000,
+) -> tuple[list[TilePart], dict[str, int]]:
+    """Distribui arvores simples de 2 Parts (tronco + copa) de forma deterministica em areas livres."""
+    inner_boundary = boundary_xz.buffer(-5.0)
+    if inner_boundary.is_empty:
+        return [], {"trees": 0, "tree_parts": 0}
+    shapely.prepare(inner_boundary)
+
+    obstacles: list[BaseGeometry] = []
+    if campus_poly is not None and not campus_poly.is_empty:
+        obstacles.append(campus_poly.buffer(6.0))
+    if isinstance(road_clearance_poly, list):
+        obstacles.extend(g for g in road_clearance_poly if not g.is_empty)
+    elif road_clearance_poly is not None and not road_clearance_poly.is_empty:
+        obstacles.append(road_clearance_poly)
+    if extra_road_parts:
+        for rp in extra_road_parts:
+            if rp.category in (CAT_ROADS, CAT_SIDEWALKS) and rp.flags != 0:
+                obstacles.append(_tile_part_footprint_m(rp, extra_margin_m=0.8))
+    if anchor_streets:
+        for st in anchor_streets:
+            pts = st.get("points") or []
+            if len(pts) >= 2:
+                obstacles.append(LineString(pts).buffer(float(st.get("width", 7.5)) * 0.5 + 3.0, cap_style="flat"))
+    if building_polys:
+        obstacles.extend(p for p in building_polys if not p.is_empty)
+
+    obs_tree = STRtree(obstacles) if obstacles else None
+
+    minx, minz, maxx, maxz = inner_boundary.bounds
+    gx0 = int(math.floor(minx / grid_m))
+    gx1 = int(math.floor(maxx / grid_m))
+    gz0 = int(math.floor(minz / grid_m))
+    gz1 = int(math.floor(maxz / grid_m))
+
+    jitter_span = grid_m * 0.72
+    raw_cands: list[tuple[int, float, float, float]] = []
+    cand_points: list[Point] = []
+    for gx in range(gx0, gx1 + 1):
+        for gz in range(gz0, gz1 + 1):
+            h = _stable_hash(f"tree:{gx}:{gz}")
+            if (h % 100) < 24:
+                continue
+            jx = (((h >> 8) & 0xFFFF) / 65535.0 - 0.5) * jitter_span
+            jz = (((h >> 24) & 0xFFFF) / 65535.0 - 0.5) * jitter_span
+            x = (gx + 0.5) * grid_m + jx
+            z = (gz + 0.5) * grid_m + jz
+            t_scale = 0.80 + (((h >> 40) & 0xFF) / 255.0) * 0.52
+            raw_cands.append((h, x, z, t_scale))
+            cand_points.append(Point(x, z))
+
+    if not raw_cands:
+        return [], {"trees": 0, "tree_parts": 0}
+
+    inside_mask = shapely.contains(inner_boundary, cand_points)
+    in_cands: list[tuple[int, float, float, float]] = []
+    in_boxes: list[Polygon] = []
+    for idx, is_in in enumerate(inside_mask):
+        if not is_in:
+            continue
+        h, x, z, t_scale = raw_cands[idx]
+        clear_r = (3.8 * t_scale) * 0.5 + 1.5
+        in_cands.append((h, x, z, t_scale))
+        in_boxes.append(shp_box(x - clear_r, z - clear_r, x + clear_r, z + clear_r))
+
+    if not in_cands:
+        return [], {"trees": 0, "tree_parts": 0}
+
+    blocked_idxs: set[int] = set()
+    if obs_tree is not None:
+        hit_pairs = obs_tree.query(in_boxes, predicate="intersects")
+        if len(hit_pairs) == 2 and len(hit_pairs[0]) > 0:
+            blocked_idxs = set(hit_pairs[0].tolist())
+
+    by_tile: dict[tuple[int, int], list[tuple[int, float, float, float]]] = {}
+    for idx, cand in enumerate(in_cands):
+        if idx in blocked_idxs:
+            continue
+        _, x, z, _ = cand
+        tkey = (int(math.floor(x / tile_size_m)), int(math.floor(z / tile_size_m)))
+        by_tile.setdefault(tkey, []).append(cand)
+
+    tree_parts: list[TilePart] = []
+    kept_trees = 0
+    for tkey, tcands in sorted(by_tile.items()):
+        cap = max_trees_per_tile
+        if existing_tile_counts is not None:
+            used = existing_tile_counts.get(tkey, 0)
+            cap = min(cap, max(0, (max_tile_parts - 200 - used) // 2))
+        if cap <= 0:
+            continue
+        if len(tcands) > cap:
+            tcands.sort(key=lambda item: item[0])
+            tcands = tcands[:cap]
+
+        for h, x, z, t_scale in tcands:
+            px_s = x * STUDS_PER_METER
+            pz_s = z * STUDS_PER_METER
+            trunk_d_s = (0.48 * t_scale) * STUDS_PER_METER
+            trunk_h_m = 2.55 * t_scale
+            trunk_sy = trunk_h_m * STUDS_PER_METER
+
+            canopy_w_s = (3.8 * t_scale) * STUDS_PER_METER
+            canopy_h_m = 2.75 * t_scale
+            canopy_sy = canopy_h_m * STUDS_PER_METER
+            canopy_cy_s = (trunk_h_m + canopy_h_m * 0.35) * STUDS_PER_METER
+            canopy_rgb = TREE_CANOPY_PALETTE[(h >> 3) % len(TREE_CANOPY_PALETTE)]
+            canopy_type = PART_CYLINDER if ((h >> 5) & 1) == 0 else PART_BLOCK
+            canopy_yaw = (((h >> 48) & 0xFFFF) / 65536.0) * math.tau if canopy_type == PART_BLOCK else 0.0
+
+            tree_parts.append(
+                TilePart(
+                    part_type=PART_CYLINDER,
+                    material=MAT_WOOD,
+                    category=CAT_GROUND,
+                    flags=FLAG_DETAIL,
+                    r=104,
+                    g=72,
+                    b=46,
+                    px_studs=px_s,
+                    py_studs=trunk_sy * 0.5,
+                    pz_studs=pz_s,
+                    sx_studs=trunk_d_s,
+                    sy_studs=trunk_sy,
+                    sz_studs=trunk_d_s,
+                    yaw_rad=0.0,
+                )
+            )
+            tree_parts.append(
+                TilePart(
+                    part_type=canopy_type,
+                    material=MAT_GRASS,
+                    category=CAT_GROUND,
+                    flags=FLAG_DETAIL | FLAG_SHADOW,
+                    r=canopy_rgb[0],
+                    g=canopy_rgb[1],
+                    b=canopy_rgb[2],
+                    px_studs=px_s,
+                    py_studs=canopy_cy_s,
+                    pz_studs=pz_s,
+                    sx_studs=canopy_w_s,
+                    sy_studs=canopy_sy,
+                    sz_studs=canopy_w_s,
+                    yaw_rad=canopy_yaw,
+                )
+            )
+            kept_trees += 1
+
+    return tree_parts, {"trees": kept_trees, "tree_parts": len(tree_parts)}

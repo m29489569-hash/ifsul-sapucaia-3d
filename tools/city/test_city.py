@@ -8,15 +8,22 @@ import math
 import pytest
 from shapely.geometry import LineString, Polygon, box
 
-from tools.city.buildings import build_buildings
+from tools.city.buildings import build_buildings, build_trees
 from tools.city.codec import (
     CAT_BUILDINGS,
+    CAT_GROUND,
     CAT_ROADS,
     CAT_SIDEWALKS,
     FLAG_COLLIDE,
+    FLAG_DETAIL,
     FLAG_SHADOW,
     MAT_ASPHALT,
+    MAT_BRICK,
     MAT_CONCRETE,
+    MAT_GLASS,
+    MAT_GRASS,
+    MAT_SMOOTH_PLASTIC,
+    MAT_WOOD,
     PART_BLOCK,
     PART_CYLINDER,
     PART_WEDGE,
@@ -132,6 +139,58 @@ def test_buildings_obb_and_l_shape():
     assert stats["dropped_small"] == 1
     assert len(polys) >= 2
     assert len(parts) >= 5
+
+    # Casa tem 1 porta MAT_WOOD + 1..3 janelas MAT_GLASS (42,62,82), sem fita azul SmoothPlastic
+    house_parts = [p for p in parts if p.px_studs / STUDS_PER_METER < 85.0]
+    doors = [p for p in house_parts if p.material == MAT_WOOD and (p.flags & FLAG_DETAIL)]
+    h_wins = [p for p in house_parts if p.material == MAT_GLASS and (p.r, p.g, p.b) == (42, 62, 82) and (p.flags & FLAG_DETAIL)]
+    blue_bands = [p for p in house_parts if p.material == MAT_SMOOTH_PLASTIC and (p.r, p.g, p.b) == (52, 78, 104)]
+    assert len(doors) == 1
+    assert 1 <= len(h_wins) <= 3
+    assert len(blue_bands) == 0
+
+    # Comercial tem janelas MAT_GLASS + lajes finas de concreto com FLAG_DETAIL
+    comm_parts = [p for p in parts if p.px_studs / STUDS_PER_METER >= 85.0]
+    c_wins = [p for p in comm_parts if p.material == MAT_GLASS and (p.flags & FLAG_DETAIL)]
+    c_slabs = [p for p in comm_parts if p.material == MAT_CONCRETE and (p.flags & FLAG_DETAIL) and abs(p.sy_studs / STUDS_PER_METER - 0.18) < 0.02]
+    assert len(c_wins) >= 3
+    assert len(c_slabs) >= 2
+
+
+def test_trees_avoid_campus_roads_and_buildings():
+    boundary = box(-250, -250, 250, 250)
+    campus_poly = box(-50, -50, 50, 50)
+    road_poly = box(-250, -8, 250, 8)
+    bld_polys = [box(80, 80, 120, 120)]
+
+    tparts, tstats = build_trees(
+        boundary_xz=boundary,
+        campus_poly=campus_poly,
+        road_clearance_poly=[road_poly],
+        building_polys=bld_polys,
+        max_trees_per_tile=80,
+    )
+    assert tstats["trees"] > 10
+    assert tstats["tree_parts"] == tstats["trees"] * 2
+    for tp in tparts:
+        assert tp.category == CAT_GROUND
+        assert (tp.flags & FLAG_DETAIL) != 0
+        assert tp.material in (MAT_WOOD, MAT_GRASS)
+        x_m = tp.px_studs / STUDS_PER_METER
+        z_m = tp.pz_studs / STUDS_PER_METER
+        from shapely.geometry import Point
+        pt = Point(x_m, z_m)
+        assert not campus_poly.contains(pt)
+        assert not road_poly.contains(pt)
+        assert not bld_polys[0].contains(pt)
+
+
+def test_brick_material_roundtrip():
+    ox, oz = 0.0, 0.0
+    p = TilePart(PART_BLOCK, MAT_BRICK, CAT_BUILDINGS, FLAG_COLLIDE, 172, 98, 74, 10.0, 5.0, 10.0, 12.0, 10.0, 12.0, 0.0)
+    b64, _ = encode_tile_b64(0, 0, ox, oz, [p])
+    _, dec = decode_tile_b64(b64)
+    assert dec[0].material == MAT_BRICK
 
 
 def test_u_shaped_and_oblique_buildings_never_overlap_road_or_sidewalk():

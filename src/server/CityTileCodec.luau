@@ -133,6 +133,9 @@ function CityTileCodec.DecodeAndBuildTile(
 		part.CanQuery = bit32.band(flags, FLAG_CAN_QUERY) ~= 0
 		part.CastShadow = bit32.band(flags, FLAG_SHADOW) ~= 0
 		part.Material = materials[matId] or Enum.Material.SmoothPlastic
+		if matId == 7 then
+			part.Reflectance = 0.18
+		end
 		part.Color = Color3.fromRGB(cr, cg, cb)
 
 		local cf = CFrame.new(px, py, pz) * CFrame.Angles(0, yaw, 0)

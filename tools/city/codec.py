@@ -30,6 +30,7 @@ MAT_METAL = 6
 MAT_GLASS = 7
 MAT_WOOD = 8
 MAT_NEON = 9
+MAT_BRICK = 10
 
 # Categorias de pasta dentro do Model do tile
 CAT_GROUND = 1

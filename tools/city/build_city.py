@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw
 from shapely.geometry import Polygon, box
 
-from .buildings import build_buildings
+from .buildings import build_buildings, build_trees
 from .codec import (
     CAT_BUILDINGS,
     CAT_GROUND,
@@ -170,15 +170,23 @@ def _render_preview(
 
 
 def _enforce_tile_budget(t_parts: list[TilePart], max_parts: int = 6000) -> list[TilePart]:
-    """Garante teto de parts por tile removendo faixas e simplificando telhados 2 aguas."""
+    """Garante teto de parts por tile removendo faixas/detalhes e simplificando telhados 2 aguas."""
     if len(t_parts) <= max_parts:
         return t_parts
 
-    # 1) Remove faixas tracejadas (flags == 0 em CAT_ROADS) e detalhes decorativos de fachada
+    # 1a) Remove primeiro arborizacao descartavel (CAT_GROUND com FLAG_DETAIL)
     trimmed = [
         p for p in t_parts
+        if not (p.category == CAT_GROUND and (p.flags & FLAG_DETAIL))
+    ]
+    if len(trimmed) <= max_parts:
+        return trimmed
+
+    # 1b) Remove faixas tracejadas (flags == 0 em CAT_ROADS) e demais detalhes decorativos (FLAG_DETAIL)
+    trimmed = [
+        p for p in trimmed
         if not (p.category == CAT_ROADS and p.flags == 0)
-        and not (p.category == CAT_BUILDINGS and (p.flags & FLAG_DETAIL))
+        and not (p.flags & FLAG_DETAIL)
     ]
     if len(trimmed) <= max_parts:
         return trimmed
@@ -317,6 +325,24 @@ def run_build(
             if grass_parts:
                 buckets.setdefault((tx, tz), []).extend(grass_parts)
 
+    existing_counts = {k: len(v) for k, v in buckets.items()}
+    tree_parts, tree_stats = build_trees(
+        boundary_xz=boundary_xz,
+        campus_poly=campus_poly,
+        road_clearance_poly=road_out.road_clearance_geoms,
+        building_polys=bld_polys,
+        extra_road_parts=road_out.parts,
+        anchor_streets=campus_data.get("streets"),
+        tile_size_m=tile_size_m,
+        existing_tile_counts=existing_counts,
+        max_tile_parts=6000,
+    )
+    for tp in tree_parts:
+        px_m = tp.px_studs / STUDS_PER_METER
+        pz_m = tp.pz_studs / STUDS_PER_METER
+        key = (_tile_index(px_m, tile_size_m), _tile_index(pz_m, tile_size_m))
+        buckets.setdefault(key, []).append(tp)
+
     out_dir = REPO_ROOT / "data" / "city" / city_id
     tiles_dir = out_dir / "tiles"
     tiles_dir.mkdir(parents=True, exist_ok=True)
@@ -377,6 +403,7 @@ def run_build(
         "counts": {
             **road_out.stats,
             **bld_stats,
+            **tree_stats,
             "area_km2": round(area_km2, 3),
             "parts_per_km2": parts_per_km2,
             "sapucaia_extrapolated_max_parts": sapucaia_est,
@@ -408,8 +435,9 @@ def main() -> None:
     print(f"city={idx['city']} time={res['elapsed_s']}s area={cnt['area_km2']}km2")
     print(f"calib: dx={cal['dx_m']}m dz={cal['dz_m']}m rot={cal['dtheta_deg']}deg rms={cal['rms_residual_m']}m samples={cal['matched_samples']} streets={len(cal['matched_streets'])}")
     print(f"roads: segs={cnt['segments']} junc={cnt['junction_nodes']} sidewalks={cnt['sidewalk_parts']} stripes={cnt['lane_stripes']} snaps={cnt['snapped_to_anchor']} dup_drop={cnt['dropped_duplicate_anchor']}")
-    print(f"buildings: kept={cnt['kept_buildings']} parts={cnt['building_parts']} drop_small={cnt['dropped_small']} drop_road_campus={cnt['dropped_campus_or_road']} post_drop={cnt.get('post_filter_dropped', 0)}")
-    print(f"output: tiles={idx['total_tiles']} total_parts={idx['total_parts']} b64_kb={idx['total_b64_bytes']//1024} parts/km2={cnt['parts_per_km2']} est_sapucaia_urban(25km2)={cnt['parts_per_km2']*25}")
+    max_tile = max((t["parts"] for t in idx["tiles"]), default=0)
+    print(f"buildings: kept={cnt['kept_buildings']} parts={cnt['building_parts']} trees={cnt['trees']} tree_parts={cnt['tree_parts']} drop_small={cnt['dropped_small']} drop_road_campus={cnt['dropped_campus_or_road']} post_drop={cnt.get('post_filter_dropped', 0)}")
+    print(f"output: tiles={idx['total_tiles']} total_parts={idx['total_parts']} max_tile_parts={max_tile} b64_kb={idx['total_b64_bytes']//1024} parts/km2={cnt['parts_per_km2']} est_sapucaia_urban(25km2)={cnt['parts_per_km2']*25}")
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ CityStyle.Materials = {
 	[7] = Enum.Material.Glass,
 	[8] = Enum.Material.Wood,
 	[9] = Enum.Material.Neon,
+	[10] = Enum.Material.Brick,
 }
 
 CityStyle.Categories = {
