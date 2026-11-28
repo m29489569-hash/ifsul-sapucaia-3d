@@ -21,18 +21,21 @@ ifsul-sapucaia-3d/
 │   ├── shared/                     # -> ReplicatedStorage.IFSul
 │   │   ├── Config.luau             # Constantes métricas, cores institucionais, iluminação
 │   │   ├── CityStyle.luau          # Raios de streaming, materiais e categorias da malha urbana
-│   │   └── CampusData.luau         # GERADO por tools/sync_campus_data.py (não editar à mão)
+│   │   ├── CampusData.luau         # GERADO por tools/sync_campus_data.py (não editar à mão)
+│   │   └── CityMapData.luau        # GERADO por tools/city/sync_city_map_data.py (não editar à mão)
 │   ├── server/                     # -> ServerScriptService.IFSul
 │   │   ├── CampusBuilder.luau      # Decodificador/construtor do mapa a partir de campus_geometry.zst.b64
 │   │   ├── CityTileCodec.luau      # Decodificador IFC2 por tile de 500 m em lotes sem travar o Studio
+│   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda e pouso seguro
 │   │   ├── CityLoader.server.luau  # Carrega/descarrega tiles por raio a partir de ServerStorage.IFSulCity
-│   │   └── CampusServer.server.luau# Dia/Noite e teleporte validado no servidor
+│   │   └── CampusServer.server.luau# Dia/Noite e teleporte validado no servidor (câmpus e mapa das 3 cidades)
 │   └── client/                     # -> StarterPlayer.StarterPlayerScripts.IFSul
-│       └── CampusHUD.client.luau   # HUD institucional, sala atual, Buscador [G] e Dia/Noite [N]
+│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca e teleporte [M])
+│       └── CampusHUD.client.luau   # HUD institucional, sala atual, Buscador [G], Mapa [M] e Dia/Noite [N]
 ├── tools/                          # Utilitários Python de manutenção
 │   ├── sync_campus_data.py         # Sincroniza data/*.json -> src/shared/CampusData.luau
 │   ├── generate_planta_baixa.py    # Gera planta-baixa técnica cotada (SVG/PNG)
-│   └── city/                       # Pipeline Overture Maps -> tiles IFC2 (build_city.py, cities.json)
+│   └── city/                       # Pipeline Overture Maps -> tiles IFC2 (build_city.py, sync_city_map_data.py, cities.json)
 ├── assets/ref/                     # Referências oficiais (somente consulta)
 │   ├── fotos_atuais/               # 7 fotos presenciais mais atuais do câmpus (19/11/2026)
 │   ├── plantas_e_mapas/            # Mapa oficial das salas (DEPEN), ortofoto e OSM
@@ -89,6 +92,10 @@ ifsul-sapucaia-3d/
   python -m tools.city.build_city --city sapucaia --summary
   python -m tools.city.build_city --city sao_leopoldo --skip-grass-cities sapucaia --summary
   python -m tools.city.build_city --city portao --skip-grass-cities sapucaia,sao_leopoldo --summary
+  ```
+- Sempre que atualizar os arquivos de cidades (`tools/city/cities.json`, `data/city/<cidade>/index.json`, `data/campus.json` ou caches geográficos), regenere `src/shared/CityMapData.luau` com:
+  ```bash
+  python -m tools.city.sync_city_map_data
   ```
 
 ---

@@ -20,13 +20,17 @@ local Config = require(IFSulFolder:WaitForChild("Config"))
 local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local MatchMode = require(IFSulFolder:WaitForChild("MatchMode"))
+local CityMapModal = require(script.Parent:WaitForChild("CityMapModal"))
 local remotes = IFSulFolder:WaitForChild("Remotes")
 local teleportRemote = remotes:WaitForChild("TeleportToLocation") :: RemoteEvent
+local teleportCityRF = remotes:WaitForChild("TeleportToCityMap") :: RemoteFunction
 local shopGetStateRF = remotes:WaitForChild("ShopGetState") :: RemoteFunction
 local shopBuyCoinsRF = remotes:WaitForChild("ShopBuyCoins") :: RemoteFunction
 local shopBuyRobuxRF = remotes:WaitForChild("ShopBuyRobux") :: RemoteFunction
 local shopOwnedUpdatedRE = remotes:WaitForChild("ShopOwnedUpdated") :: RemoteEvent
 local posterObservedRE = remotes:WaitForChild("PosterObserved") :: RemoteEvent
+
+local cityMapController: CityMapModal.CityMapController? = nil
 
 -- Desativa o prompt localmente apenas para este jogador após observar um cartaz (o cartaz continua na parede)
 posterObservedRE.OnClientEvent:Connect(function(posterName: unknown)
@@ -113,6 +117,35 @@ local shopBtnPad = Instance.new("UIPadding")
 shopBtnPad.PaddingLeft = UDim.new(0, 16)
 shopBtnPad.PaddingRight = UDim.new(0, 16)
 shopBtnPad.Parent = shopBtn
+
+local mapBtn = Instance.new("TextButton")
+mapBtn.Name = "MapButton"
+mapBtn.LayoutOrder = 3
+mapBtn.AutomaticSize = Enum.AutomaticSize.X
+mapBtn.Size = UDim2.fromOffset(0, 46)
+mapBtn.BackgroundColor3 = Color3.fromRGB(28, 118, 186)
+mapBtn.BackgroundTransparency = 0.08
+mapBtn.Font = Enum.Font.GothamBold
+mapBtn.TextSize = 16
+mapBtn.TextColor3 = Color3.new(1, 1, 1)
+mapBtn.Text = "Mapa"
+mapBtn.AutoButtonColor = true
+mapBtn.Parent = topLeftHud
+
+local mapBtnCorner = Instance.new("UICorner")
+mapBtnCorner.CornerRadius = UDim.new(1, 0)
+mapBtnCorner.Parent = mapBtn
+
+local mapBtnStroke = Instance.new("UIStroke")
+mapBtnStroke.Color = Color3.fromRGB(116, 198, 255)
+mapBtnStroke.Thickness = 1.6
+mapBtnStroke.Transparency = 0.15
+mapBtnStroke.Parent = mapBtn
+
+local mapBtnPad = Instance.new("UIPadding")
+mapBtnPad.PaddingLeft = UDim.new(0, 16)
+mapBtnPad.PaddingRight = UDim.new(0, 16)
+mapBtnPad.Parent = mapBtn
 
 local coinScale = Instance.new("UIScale")
 coinScale.Scale = 1
@@ -278,6 +311,11 @@ local function applyCoinResponsiveLayout()
 	shopBtnStroke.Thickness = p.strokeThickness
 	shopBtnPad.PaddingLeft = UDim.new(0, p.padRight)
 	shopBtnPad.PaddingRight = UDim.new(0, p.padRight)
+	mapBtn.Size = UDim2.fromOffset(0, p.height)
+	mapBtn.TextSize = math.max(13, p.textSize - 2)
+	mapBtnStroke.Thickness = p.strokeThickness
+	mapBtnPad.PaddingLeft = UDim.new(0, p.padRight)
+	mapBtnPad.PaddingRight = UDim.new(0, p.padRight)
 end
 
 local function bindViewportResize(cam: Camera?)
@@ -594,6 +632,9 @@ for _, room in ipairs(CampusData.Rooms) do
 end
 
 local function setFinderVisible(visible: boolean)
+	if visible and cityMapController then
+		cityMapController.SetVisible(false)
+	end
 	modalBackdrop.Visible = visible
 	if visible and not isTouchOnly then
 		searchBox:CaptureFocus()
@@ -1112,6 +1153,9 @@ for _, cat in ipairs(CATEGORIES) do
 end
 
 local function setShopVisible(visible: boolean)
+	if visible and cityMapController then
+		cityMapController.SetVisible(false)
+	end
 	shopBackdrop.Visible = visible
 	if visible then
 		modalBackdrop.Visible = false
@@ -1122,6 +1166,15 @@ end
 
 shopBtn.MouseButton1Click:Connect(function()
 	setShopVisible(not shopBackdrop.Visible)
+end)
+cityMapController = CityMapModal.Init(screenGui, teleportRemote, teleportCityRF, function()
+	shopBackdrop.Visible = false
+	modalBackdrop.Visible = false
+end)
+mapBtn.MouseButton1Click:Connect(function()
+	if cityMapController then
+		cityMapController.Toggle()
+	end
 end)
 shopCloseBtn.MouseButton1Click:Connect(function()
 	setShopVisible(false)
@@ -1166,6 +1219,9 @@ local function syncLobbyHudVisibility(isSurvival: boolean)
 	if isSurvival then
 		setShopVisible(false)
 		setFinderVisible(false)
+		if cityMapController then
+			cityMapController.SetVisible(false)
+		end
 	end
 end
 
@@ -1178,6 +1234,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Escape then
+		if cityMapController and cityMapController.IsVisible() then
+			cityMapController.SetVisible(false)
+			return
+		end
 		if shopBackdrop.Visible then
 			setShopVisible(false)
 			return
@@ -1195,6 +1255,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	elseif input.KeyCode == Enum.KeyCode.G then
 		setShopVisible(false)
 		setFinderVisible(not modalBackdrop.Visible)
+	elseif input.KeyCode == Enum.KeyCode.M then
+		if cityMapController then
+			cityMapController.Toggle()
+		end
 	elseif input.KeyCode == Enum.KeyCode.N then
 		applyLocalLighting(not isNight)
 	end

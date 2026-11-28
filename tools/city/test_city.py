@@ -198,3 +198,22 @@ def test_u_shaped_and_oblique_buildings_never_overlap_road_or_sidewalk():
     for bp in bparts:
         bpoly = to_poly(bp)
         assert not any(rp.intersects(bpoly) for rp in road_polys)
+
+
+def test_sync_city_map_data_generates_valid_luau_module(tmp_path):
+    from tools.city.sync_city_map_data import generate_city_map_data
+
+    out_file = tmp_path / "CityMapData.luau"
+    stats = generate_city_map_data(out_file)
+    assert out_file.exists()
+    content = out_file.read_text(encoding="utf-8")
+    assert stats["bytes"] < 200_000
+    assert stats["landmarks"] >= 20
+    assert stats["streets"] >= 300
+    assert stats["highways_segs"] >= 200
+    assert 'id = "sapucaia"' in content
+    assert 'id = "sao_leopoldo"' in content
+    assert 'id = "portao"' in content
+    assert "CityMapData.World" in content
+    assert "CityMapData.Roads" in content
+    assert "return CityMapData" in content
