@@ -1,6 +1,8 @@
 --!strict
--- Mapa interativo vetorial das 3 cidades (Sapucaia do Sul, São Leopoldo e Portão) com teleporte seguro.
+-- Mapa cartográfico interativo das 3 cidades (Sapucaia do Sul, São Leopoldo e Portão)
+-- Renderização híbrida: Basemap 1024x1024 supersampled (Roblox Image Asset) + camadas vetoriais de alto zoom.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,7 +20,9 @@ export type CityMapController = {
 }
 
 type SearchEntry = {
-	kind: string, -- "landmark" | "street"
+	id: string,
+	kind: string, -- "campus" | "highway" | "avenue" | "street"
+	tag: string,
 	city: string,
 	title: string,
 	subtitle: string,
@@ -40,11 +44,32 @@ type SelectedTarget = {
 	targetKey: string?,
 }
 
+type PinRecord = {
+	id: string,
+	title: string,
+	city: string,
+	u: number,
+	v: number,
+	isCampusSub: boolean,
+	priority: number,
+	button: TextButton,
+}
+
+type WorldAnchorGui = {
+	u: number,
+	v: number,
+	halfW: number,
+	halfH: number,
+	gui: GuiObject,
+}
+
 local CityMapModal = {}
 
-local MIN_ZOOM = 1.0
-local MAX_ZOOM = 16.0
-local TERTIARY_MIN_ZOOM = 1.65
+local MIN_ZOOM = 0.82
+local MAX_ZOOM = 18.0
+local VECTOR_ROAD_ZOOM = 2.75
+local VECTOR_TERTIARY_ZOOM = 4.2
+local CAMPUS_DETAIL_ZOOM = 4.6
 
 local DIACRITICS_MAP: { [string]: string } = {
 	["á"] = "a", ["à"] = "a", ["â"] = "a", ["ã"] = "a", ["ä"] = "a",
@@ -59,6 +84,23 @@ local DIACRITICS_MAP: { [string]: string } = {
 	["Ú"] = "u", ["Ù"] = "u", ["Û"] = "u", ["Ü"] = "u",
 	["ç"] = "c", ["Ç"] = "c",
 }
+
+local PT_UPPER_MAP: { [string]: string } = {
+	["á"] = "Á", ["à"] = "À", ["â"] = "Â", ["ã"] = "Ã", ["ä"] = "Ä",
+	["é"] = "É", ["è"] = "È", ["ê"] = "Ê", ["ë"] = "Ë",
+	["í"] = "Í", ["ì"] = "Ì", ["î"] = "Î", ["ï"] = "Ï",
+	["ó"] = "Ó", ["ò"] = "Ò", ["ô"] = "Ô", ["õ"] = "Õ", ["ö"] = "Ö",
+	["ú"] = "Ú", ["ù"] = "Ù", ["û"] = "Û", ["ü"] = "Ü",
+	["ç"] = "Ç",
+}
+
+local function utf8UpperPt(text: string): string
+	local res = string.upper(text)
+	for low, up in pairs(PT_UPPER_MAP) do
+		res = string.gsub(res, low, up)
+	end
+	return res
+end
 
 local function normalizeQuery(text: string): string
 	local lowered = string.lower(text)
@@ -84,12 +126,82 @@ local function createCorner(parent: GuiObject, radiusPx: number)
 	c.Parent = parent
 end
 
-local function createStroke(parent: GuiObject, color: Color3, thickness: number, transparency: number?)
+local function createStroke(parent: GuiObject, color: Color3, thickness: number, transparency: number?): UIStroke
 	local s = Instance.new("UIStroke")
 	s.Color = color
 	s.Thickness = thickness
 	s.Transparency = transparency or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = parent
+	return s
+end
+
+local function createPadding(parent: GuiObject, left: number, right: number, top: number, bottom: number)
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft = UDim.new(0, left)
+	p.PaddingRight = UDim.new(0, right)
+	p.PaddingTop = UDim.new(0, top)
+	p.PaddingBottom = UDim.new(0, bottom)
+	p.Parent = parent
+end
+
+local function addCrossIcon(parent: GuiObject, barLen: number, barThick: number, color: Color3, zIndex: number)
+	for _, rot in ipairs({ 45, -45 }) do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.fromScale(0.5, 0.5)
+		bar.Size = UDim2.fromOffset(barLen, barThick)
+		bar.Rotation = rot
+		bar.BackgroundColor3 = color
+		bar.BorderSizePixel = 0
+		bar.ZIndex = zIndex
+		bar.Parent = parent
+		createCorner(bar, 2)
+	end
+end
+
+local function addSearchMagnifier(parent: GuiObject, color: Color3, zIndex: number)
+	local iconHolder = Instance.new("Frame")
+	iconHolder.Position = UDim2.fromOffset(10, 0)
+	iconHolder.Size = UDim2.new(0, 18, 1, 0)
+	iconHolder.BackgroundTransparency = 1
+	iconHolder.ZIndex = zIndex
+	iconHolder.Parent = parent
+
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.new(0.5, -1, 0.5, -1)
+	ring.Size = UDim2.fromOffset(10, 10)
+	ring.BackgroundTransparency = 1
+	ring.ZIndex = zIndex
+	ring.Parent = iconHolder
+	createCorner(ring, 99)
+	createStroke(ring, color, 1.8, 0)
+
+	local handle = Instance.new("Frame")
+	handle.AnchorPoint = Vector2.new(0.5, 0.5)
+	handle.Position = UDim2.new(0.5, 5, 0.5, 5)
+	handle.Size = UDim2.fromOffset(6, 2)
+	handle.Rotation = 45
+	handle.BackgroundColor3 = color
+	handle.BorderSizePixel = 0
+	handle.ZIndex = zIndex
+	handle.Parent = iconHolder
+	createCorner(handle, 2)
+end
+
+local function classifyEntryTag(title: string, subtitle: string, isCampus: boolean): (string, string, Color3?)
+	if isCampus then
+		return "campus", "IF", Color3.fromRGB(52, 198, 92)
+	end
+	local low = string.lower(title .. " " .. subtitle)
+	if string.find(low, "rodovia", 1, true) or string.find(low, "br-", 1, true) or string.find(low, "rs-", 1, true) or string.find(low, "ers-", 1, true) then
+		return "highway", "BR", Color3.fromRGB(246, 162, 48)
+	end
+	if string.find(low, "avenida", 1, true) or string.find(low, "via principal", 1, true) then
+		return "avenue", "AV", nil
+	end
+	return "street", "R", nil
 end
 
 function CityMapModal.Init(
@@ -100,6 +212,7 @@ function CityMapModal.Init(
 ): CityMapController
 	local player = Players.LocalPlayer
 	local world = CityMapData.World
+	local basemapReady = false
 
 	local cityById: { [string]: CityMapData.CityMapCityInfo } = {}
 	for _, c in ipairs(CityMapData.Cities) do
@@ -109,6 +222,11 @@ function CityMapModal.Init(
 	local function getCityColor(cityId: string): Color3
 		local info = cityById[cityId]
 		return if info then info.color else Config.Colors.IFSulGreen
+	end
+
+	local function getCityBorderColor(cityId: string): Color3
+		local info = cityById[cityId]
+		return if info then info.borderColor else Color3.fromRGB(94, 234, 124)
 	end
 
 	local function getCityName(cityId: string): string
@@ -124,36 +242,63 @@ function CityMapModal.Init(
 		return world.originXM + u * world.spanM, world.originZM + v * world.spanM
 	end
 
-	-- Backdrop e janela principal
+	-- Backdrop translúcido escuro
 	local backdrop = Instance.new("TextButton")
 	backdrop.Name = "CityMapBackdrop"
 	backdrop.Size = UDim2.fromScale(1, 1)
-	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	backdrop.BackgroundTransparency = 0.45
+	backdrop.BackgroundColor3 = Color3.fromRGB(5, 9, 15)
+	backdrop.BackgroundTransparency = 0.34
 	backdrop.Text = ""
 	backdrop.AutoButtonColor = false
 	backdrop.Visible = false
 	backdrop.ZIndex = 30
 	backdrop.Parent = screenGui
 
+	-- Janela principal do Mapa
 	local modal = Instance.new("Frame")
 	modal.Name = "CityMapModal"
 	modal.AnchorPoint = Vector2.new(0.5, 0.5)
 	modal.Position = UDim2.fromScale(0.5, 0.5)
-	modal.Size = UDim2.fromScale(0.92, 0.88)
-	modal.BackgroundColor3 = Config.Colors.PanelBg
-	modal.BackgroundTransparency = 0.03
+	modal.Size = UDim2.fromScale(0.92, 0.89)
+	modal.BackgroundColor3 = Color3.fromRGB(14, 21, 31)
+	modal.BackgroundTransparency = 0.02
 	modal.ZIndex = 31
 	modal.Parent = backdrop
-	createCorner(modal, 14)
-	createStroke(modal, Config.Colors.IFSulGreen, 1.8, 0.1)
+	createCorner(modal, 16)
+	createStroke(modal, Color3.fromRGB(56, 82, 110), 1.5, 0.12)
+
+	local modalGrad = Instance.new("UIGradient")
+	modalGrad.Rotation = 90
+	modalGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 32, 46)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 18, 27)),
+	})
+	modalGrad.Parent = modal
 
 	local modalConstraint = Instance.new("UISizeConstraint")
-	modalConstraint.MinSize = Vector2.new(320, 240)
-	modalConstraint.MaxSize = Vector2.new(1140, 690)
+	modalConstraint.MinSize = Vector2.new(360, 260)
+	modalConstraint.MaxSize = Vector2.new(1180, 710)
 	modalConstraint.Parent = modal
 
-	-- Bloqueia cliques dentro do modal de fecharem o backdrop
+	-- Friso superior institucional sutil
+	local topAccent = Instance.new("Frame")
+	topAccent.Size = UDim2.new(1, -32, 0, 2)
+	topAccent.Position = UDim2.fromOffset(16, 0)
+	topAccent.BackgroundColor3 = Config.Colors.IFSulGreen
+	topAccent.BackgroundTransparency = 0.25
+	topAccent.BorderSizePixel = 0
+	topAccent.ZIndex = 33
+	topAccent.Parent = modal
+	local accentGrad = Instance.new("UIGradient")
+	accentGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.2, 0.05),
+		NumberSequenceKeypoint.new(0.8, 0.05),
+		NumberSequenceKeypoint.new(1, 0.85),
+	})
+	accentGrad.Parent = topAccent
+
+	-- Bloqueador para cliques internos não fecharem o modal
 	local modalBlocker = Instance.new("TextButton")
 	modalBlocker.Size = UDim2.fromScale(1, 1)
 	modalBlocker.BackgroundTransparency = 1
@@ -162,65 +307,118 @@ function CityMapModal.Init(
 	modalBlocker.ZIndex = 31
 	modalBlocker.Parent = modal
 
-	-- Cabeçalho
+	-- Cabeçalho superior
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, -24, 0, 42)
-	header.Position = UDim2.fromOffset(12, 10)
+	header.Size = UDim2.new(1, -28, 0, 46)
+	header.Position = UDim2.fromOffset(14, 10)
 	header.BackgroundTransparency = 1
 	header.ZIndex = 33
 	header.Parent = modal
 
+	local titleBadge = Instance.new("Frame")
+	titleBadge.Position = UDim2.fromOffset(0, 5)
+	titleBadge.Size = UDim2.fromOffset(36, 36)
+	titleBadge.BackgroundColor3 = Color3.fromRGB(24, 62, 42)
+	titleBadge.ZIndex = 34
+	titleBadge.Parent = header
+	createCorner(titleBadge, 10)
+	createStroke(titleBadge, Color3.fromRGB(72, 206, 108), 1.2, 0.25)
+
+	local badgeIcon = Instance.new("TextLabel")
+	badgeIcon.Size = UDim2.fromScale(1, 1)
+	badgeIcon.BackgroundTransparency = 1
+	badgeIcon.Font = Enum.Font.GothamBlack
+	badgeIcon.TextSize = 13
+	badgeIcon.TextColor3 = Color3.fromRGB(116, 245, 148)
+	badgeIcon.Text = "3C"
+	badgeIcon.ZIndex = 35
+	badgeIcon.Parent = titleBadge
+
 	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Size = UDim2.new(0, 220, 1, 0)
+	titleLbl.Position = UDim2.fromOffset(46, 3)
+	titleLbl.Size = UDim2.fromOffset(186, 20)
 	titleLbl.BackgroundTransparency = 1
 	titleLbl.Font = Enum.Font.GothamBlack
-	titleLbl.TextSize = 17
+	titleLbl.TextSize = 16
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.TextColor3 = Config.Colors.TextPrimary
+	titleLbl.TextColor3 = Color3.fromRGB(242, 247, 255)
 	titleLbl.Text = "Mapa das 3 Cidades"
-	titleLbl.ZIndex = 33
+	titleLbl.ZIndex = 34
 	titleLbl.Parent = header
 
-	-- Barra de filtros rápidos por região/cidade
-	local filterBar = Instance.new("ScrollingFrame")
-	filterBar.Name = "CityFilters"
-	filterBar.Position = UDim2.fromOffset(195, 4)
-	filterBar.Size = UDim2.new(1, -238, 0, 34)
-	filterBar.BackgroundTransparency = 1
-	filterBar.ScrollBarThickness = 0
-	filterBar.ScrollingDirection = Enum.ScrollingDirection.X
-	filterBar.AutomaticCanvasSize = Enum.AutomaticSize.X
-	filterBar.CanvasSize = UDim2.fromOffset(0, 0)
-	filterBar.ZIndex = 33
-	filterBar.Parent = header
+	local subtitleHeaderLbl = Instance.new("TextLabel")
+	subtitleHeaderLbl.Position = UDim2.fromOffset(46, 23)
+	subtitleHeaderLbl.Size = UDim2.fromOffset(196, 15)
+	subtitleHeaderLbl.BackgroundTransparency = 1
+	subtitleHeaderLbl.Font = Enum.Font.GothamMedium
+	subtitleHeaderLbl.TextSize = 10
+	subtitleHeaderLbl.TextXAlignment = Enum.TextXAlignment.Left
+	subtitleHeaderLbl.TextColor3 = Color3.fromRGB(134, 156, 182)
+	subtitleHeaderLbl.Text = "Sapucaia • São Leopoldo • Portão"
+	subtitleHeaderLbl.ZIndex = 34
+	subtitleHeaderLbl.Parent = header
+
+	-- Barra segmentada compacta de filtros regionais
+	local filterTrack = Instance.new("Frame")
+	filterTrack.Name = "CityFilters"
+	filterTrack.Position = UDim2.fromOffset(236, 6)
+	filterTrack.AutomaticSize = Enum.AutomaticSize.X
+	filterTrack.Size = UDim2.fromOffset(0, 34)
+	filterTrack.BackgroundColor3 = Color3.fromRGB(10, 15, 23)
+	filterTrack.BackgroundTransparency = 0.12
+	filterTrack.ZIndex = 34
+	filterTrack.Parent = header
+	createCorner(filterTrack, 99)
+	createStroke(filterTrack, Color3.fromRGB(38, 55, 74), 1, 0.25)
+	createPadding(filterTrack, 4, 4, 4, 4)
 
 	local filterLayout = Instance.new("UIListLayout")
 	filterLayout.FillDirection = Enum.FillDirection.Horizontal
 	filterLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	filterLayout.Padding = UDim.new(0, 6)
+	filterLayout.Padding = UDim.new(0, 4)
 	filterLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	filterLayout.Parent = filterBar
+	filterLayout.Parent = filterTrack
+
+	local keyHintLbl = Instance.new("TextLabel")
+	keyHintLbl.AnchorPoint = Vector2.new(1, 0.5)
+	keyHintLbl.Position = UDim2.new(1, -42, 0.5, 0)
+	keyHintLbl.Size = UDim2.fromOffset(44, 24)
+	keyHintLbl.BackgroundColor3 = Color3.fromRGB(18, 26, 38)
+	keyHintLbl.Font = Enum.Font.GothamBold
+	keyHintLbl.TextSize = 10
+	keyHintLbl.TextColor3 = Color3.fromRGB(142, 166, 192)
+	keyHintLbl.Text = "ESC"
+	keyHintLbl.ZIndex = 34
+	keyHintLbl.Parent = header
+	createCorner(keyHintLbl, 6)
+	createStroke(keyHintLbl, Color3.fromRGB(45, 64, 86), 1, 0.35)
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Name = "CloseButton"
 	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
 	closeBtn.Position = UDim2.new(1, 0, 0.5, 0)
-	closeBtn.Size = UDim2.fromOffset(32, 32)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(36, 46, 58)
-	closeBtn.Font = Enum.Font.GothamBold
-	closeBtn.TextSize = 15
-	closeBtn.TextColor3 = Config.Colors.TextPrimary
-	closeBtn.Text = "X"
+	closeBtn.Size = UDim2.fromOffset(34, 34)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(28, 39, 54)
+	closeBtn.Text = ""
 	closeBtn.ZIndex = 34
 	closeBtn.Parent = header
-	createCorner(closeBtn, 8)
+	createCorner(closeBtn, 10)
+	createStroke(closeBtn, Color3.fromRGB(62, 84, 108), 1, 0.25)
+	addCrossIcon(closeBtn, 14, 2, Color3.fromRGB(228, 238, 250), 35)
 
-	-- Corpo dividido: Viewport do mapa (esquerda) + Painel de busca e destino (direita)
+	closeBtn.MouseEnter:Connect(function()
+		closeBtn.BackgroundColor3 = Color3.fromRGB(168, 46, 54)
+	end)
+	closeBtn.MouseLeave:Connect(function()
+		closeBtn.BackgroundColor3 = Color3.fromRGB(28, 39, 54)
+	end)
+
+	-- Corpo principal: Mapa à esquerda (65%) + Painel Lateral à direita (35%)
 	local body = Instance.new("Frame")
 	body.Name = "Body"
-	body.Position = UDim2.fromOffset(12, 58)
-	body.Size = UDim2.new(1, -24, 1, -70)
+	body.Position = UDim2.fromOffset(14, 62)
+	body.Size = UDim2.new(1, -28, 1, -76)
 	body.BackgroundTransparency = 1
 	body.ZIndex = 32
 	body.Parent = modal
@@ -228,14 +426,14 @@ function CityMapModal.Init(
 	local mapViewport = Instance.new("Frame")
 	mapViewport.Name = "MapViewport"
 	mapViewport.Position = UDim2.fromScale(0, 0)
-	mapViewport.Size = UDim2.new(0.64, -8, 1, 0)
-	mapViewport.BackgroundColor3 = Color3.fromRGB(11, 17, 24)
+	mapViewport.Size = UDim2.new(0.65, -8, 1, 0)
+	mapViewport.BackgroundColor3 = Color3.fromRGB(11, 17, 26)
 	mapViewport.ClipsDescendants = true
 	mapViewport.Active = true
 	mapViewport.ZIndex = 33
 	mapViewport.Parent = body
-	createCorner(mapViewport, 12)
-	createStroke(mapViewport, Color3.fromRGB(40, 56, 74), 1.4, 0.15)
+	createCorner(mapViewport, 14)
+	createStroke(mapViewport, Color3.fromRGB(48, 70, 94), 1.4, 0.12)
 
 	local mapWorldCanvas = Instance.new("Frame")
 	mapWorldCanvas.Name = "MapWorldCanvas"
@@ -244,221 +442,316 @@ function CityMapModal.Init(
 	mapWorldCanvas.ZIndex = 34
 	mapWorldCanvas.Parent = mapViewport
 
+	-- Camada 0: Fallback suave de polígonos por scanlines enquanto o asset carrega
 	local landLayer = Instance.new("Frame")
 	landLayer.Name = "LandLayer"
 	landLayer.Size = UDim2.fromScale(1, 1)
 	landLayer.BackgroundTransparency = 1
+	landLayer.Visible = true
 	landLayer.ZIndex = 34
 
+	-- Camada 1: Basemap cartográfico 1024x1024 supersampled (Roblox Image Asset)
+	local basemapImg = Instance.new("ImageLabel")
+	basemapImg.Name = "BasemapImage"
+	basemapImg.Size = UDim2.fromScale(1, 1)
+	basemapImg.BackgroundTransparency = 1
+	basemapImg.ScaleType = Enum.ScaleType.Stretch
+	basemapImg.ResampleMode = Enum.ResamplerMode.Default
+	basemapImg.Image = if CityMapData.Basemap and typeof(CityMapData.Basemap.assetId) == "string"
+		then CityMapData.Basemap.assetId
+		else ""
+	basemapImg.Visible = basemapImg.Image ~= ""
+	basemapImg.ZIndex = 35
+	basemapImg.Parent = mapWorldCanvas
+
+	-- Camadas vetoriais de alto zoom (nitidez infinita ao aproximar)
 	local tertiaryLayer = Instance.new("Frame")
 	tertiaryLayer.Name = "TertiaryLayer"
 	tertiaryLayer.Size = UDim2.fromScale(1, 1)
 	tertiaryLayer.BackgroundTransparency = 1
 	tertiaryLayer.Visible = false
-	tertiaryLayer.ZIndex = 35
+	tertiaryLayer.ZIndex = 36
 
 	local secondaryLayer = Instance.new("Frame")
 	secondaryLayer.Name = "SecondaryLayer"
 	secondaryLayer.Size = UDim2.fromScale(1, 1)
 	secondaryLayer.BackgroundTransparency = 1
-	secondaryLayer.ZIndex = 36
+	secondaryLayer.Visible = false
+	secondaryLayer.ZIndex = 37
 
 	local primaryLayer = Instance.new("Frame")
 	primaryLayer.Name = "PrimaryLayer"
 	primaryLayer.Size = UDim2.fromScale(1, 1)
 	primaryLayer.BackgroundTransparency = 1
-	primaryLayer.ZIndex = 37
+	primaryLayer.Visible = false
+	primaryLayer.ZIndex = 38
 
 	local highwayLayer = Instance.new("Frame")
 	highwayLayer.Name = "HighwayLayer"
 	highwayLayer.Size = UDim2.fromScale(1, 1)
 	highwayLayer.BackgroundTransparency = 1
-	highwayLayer.ZIndex = 38
+	highwayLayer.Visible = false
+	highwayLayer.ZIndex = 39
 
 	local borderLayer = Instance.new("Frame")
 	borderLayer.Name = "BorderLayer"
 	borderLayer.Size = UDim2.fromScale(1, 1)
 	borderLayer.BackgroundTransparency = 1
-	borderLayer.ZIndex = 39
+	borderLayer.Visible = false
+	borderLayer.ZIndex = 40
 
 	local campusLayer = Instance.new("Frame")
 	campusLayer.Name = "CampusLayer"
 	campusLayer.Size = UDim2.fromScale(1, 1)
 	campusLayer.BackgroundTransparency = 1
-	campusLayer.ZIndex = 40
+	campusLayer.ZIndex = 41
+
+	local campusDetailLayer = Instance.new("Frame")
+	campusDetailLayer.Name = "CampusDetailLayer"
+	campusDetailLayer.Size = UDim2.fromScale(1, 1)
+	campusDetailLayer.BackgroundTransparency = 1
+	campusDetailLayer.Visible = false
+	campusDetailLayer.ZIndex = 41
+	campusDetailLayer.Parent = campusLayer
+
+	local shieldsLayer = Instance.new("Frame")
+	shieldsLayer.Name = "ShieldsLayer"
+	shieldsLayer.Size = UDim2.fromScale(1, 1)
+	shieldsLayer.BackgroundTransparency = 1
+	shieldsLayer.ZIndex = 42
 
 	local labelsLayer = Instance.new("Frame")
 	labelsLayer.Name = "LabelsLayer"
 	labelsLayer.Size = UDim2.fromScale(1, 1)
 	labelsLayer.BackgroundTransparency = 1
-	labelsLayer.ZIndex = 41
+	labelsLayer.ZIndex = 43
 
 	local pinsLayer = Instance.new("Frame")
 	pinsLayer.Name = "PinsLayer"
 	pinsLayer.Size = UDim2.fromScale(1, 1)
 	pinsLayer.BackgroundTransparency = 1
-	pinsLayer.ZIndex = 42
+	pinsLayer.ZIndex = 44
 
-	-- Marcador do destino selecionado
+	-- Tooltip flutuante ao passar o mouse sobre pins do mapa
+	local hoverTooltip = Instance.new("TextLabel")
+	hoverTooltip.Name = "PinTooltip"
+	hoverTooltip.AnchorPoint = Vector2.new(0.5, 1)
+	hoverTooltip.AutomaticSize = Enum.AutomaticSize.XY
+	hoverTooltip.Size = UDim2.fromOffset(0, 20)
+	hoverTooltip.BackgroundColor3 = Color3.fromRGB(11, 17, 26)
+	hoverTooltip.BackgroundTransparency = 0.08
+	hoverTooltip.Font = Enum.Font.GothamBold
+	hoverTooltip.TextSize = 11
+	hoverTooltip.TextColor3 = Color3.fromRGB(240, 246, 255)
+	hoverTooltip.Text = ""
+	hoverTooltip.Visible = false
+	hoverTooltip.ZIndex = 48
+	hoverTooltip.Parent = mapViewport
+	createCorner(hoverTooltip, 6)
+	createStroke(hoverTooltip, Color3.fromRGB(82, 114, 148), 1, 0.2)
+	createPadding(hoverTooltip, 8, 8, 3, 3)
+
+	-- Marcador do destino selecionado (anel duplo)
 	local targetMarker = Instance.new("Frame")
 	targetMarker.Name = "TargetMarker"
 	targetMarker.AnchorPoint = Vector2.new(0.5, 0.5)
-	targetMarker.Size = UDim2.fromOffset(18, 18)
-	targetMarker.BackgroundColor3 = Config.Colors.IFSulRed
+	targetMarker.Size = UDim2.fromOffset(16, 16)
+	targetMarker.BackgroundColor3 = Color3.fromRGB(248, 72, 82)
 	targetMarker.Visible = false
-	targetMarker.ZIndex = 44
+	targetMarker.ZIndex = 45
 	targetMarker.Parent = mapWorldCanvas
 	createCorner(targetMarker, 99)
-	createStroke(targetMarker, Color3.new(1, 1, 1), 2, 0)
+	createStroke(targetMarker, Color3.new(1, 1, 1), 2.2, 0)
+
+	local targetCore = Instance.new("Frame")
+	targetCore.AnchorPoint = Vector2.new(0.5, 0.5)
+	targetCore.Position = UDim2.fromScale(0.5, 0.5)
+	targetCore.Size = UDim2.fromOffset(6, 6)
+	targetCore.BackgroundColor3 = Color3.new(1, 1, 1)
+	targetCore.BorderSizePixel = 0
+	targetCore.ZIndex = 46
+	targetCore.Parent = targetMarker
+	createCorner(targetCore, 99)
 
 	local targetRing = Instance.new("Frame")
 	targetRing.AnchorPoint = Vector2.new(0.5, 0.5)
 	targetRing.Position = UDim2.fromScale(0.5, 0.5)
 	targetRing.Size = UDim2.fromOffset(30, 30)
-	targetRing.BackgroundColor3 = Config.Colors.IFSulRed
-	targetRing.BackgroundTransparency = 0.78
-	targetRing.ZIndex = 43
+	targetRing.BackgroundColor3 = Color3.fromRGB(248, 72, 82)
+	targetRing.BackgroundTransparency = 0.76
+	targetRing.ZIndex = 44
 	targetRing.Parent = targetMarker
 	createCorner(targetRing, 99)
+	createStroke(targetRing, Color3.fromRGB(255, 128, 136), 1.2, 0.35)
 
-	-- Marcador do jogador atual
+	-- Marcador em tempo real do jogador ("VOCÊ")
 	local playerMarker = Instance.new("Frame")
 	playerMarker.Name = "PlayerMarker"
 	playerMarker.AnchorPoint = Vector2.new(0.5, 0.5)
 	playerMarker.Size = UDim2.fromOffset(14, 14)
-	playerMarker.BackgroundColor3 = Color3.fromRGB(44, 232, 245)
-	playerMarker.ZIndex = 45
+	playerMarker.BackgroundColor3 = Color3.fromRGB(36, 224, 248)
+	playerMarker.ZIndex = 46
 	playerMarker.Parent = mapWorldCanvas
 	createCorner(playerMarker, 99)
-	createStroke(playerMarker, Color3.fromRGB(10, 18, 26), 2.2, 0)
+	createStroke(playerMarker, Color3.new(1, 1, 1), 2.2, 0)
+
+	local playerHalo = Instance.new("Frame")
+	playerHalo.AnchorPoint = Vector2.new(0.5, 0.5)
+	playerHalo.Position = UDim2.fromScale(0.5, 0.5)
+	playerHalo.Size = UDim2.fromOffset(26, 26)
+	playerHalo.BackgroundColor3 = Color3.fromRGB(36, 224, 248)
+	playerHalo.BackgroundTransparency = 0.78
+	playerHalo.ZIndex = 45
+	playerHalo.Parent = playerMarker
+	createCorner(playerHalo, 99)
 
 	local playerTag = Instance.new("TextLabel")
 	playerTag.AnchorPoint = Vector2.new(0.5, 1)
-	playerTag.Position = UDim2.new(0.5, 0, 0, -4)
+	playerTag.Position = UDim2.new(0.5, 0, 0, -5)
 	playerTag.AutomaticSize = Enum.AutomaticSize.XY
-	playerTag.Size = UDim2.fromOffset(0, 16)
-	playerTag.BackgroundColor3 = Color3.fromRGB(14, 24, 34)
-	playerTag.BackgroundTransparency = 0.15
-	playerTag.Font = Enum.Font.GothamBold
+	playerTag.Size = UDim2.fromOffset(0, 17)
+	playerTag.BackgroundColor3 = Color3.fromRGB(10, 20, 30)
+	playerTag.BackgroundTransparency = 0.08
+	playerTag.Font = Enum.Font.GothamBlack
 	playerTag.TextSize = 10
-	playerTag.TextColor3 = Color3.fromRGB(120, 245, 255)
-	playerTag.Text = "Você"
-	playerTag.ZIndex = 45
+	playerTag.TextColor3 = Color3.fromRGB(118, 244, 255)
+	playerTag.Text = "VOCÊ"
+	playerTag.ZIndex = 47
 	playerTag.Parent = playerMarker
-	createCorner(playerTag, 4)
+	createCorner(playerTag, 5)
+	createStroke(playerTag, Color3.fromRGB(36, 224, 248), 1, 0.35)
+	createPadding(playerTag, 6, 6, 1, 1)
 
-	local pTagPad = Instance.new("UIPadding")
-	pTagPad.PaddingLeft = UDim.new(0, 5)
-	pTagPad.PaddingRight = UDim.new(0, 5)
-	pTagPad.PaddingTop = UDim.new(0, 1)
-	pTagPad.PaddingBottom = UDim.new(0, 1)
-	pTagPad.Parent = playerTag
+	-- Rosa dos ventos cartográfica (canto superior esquerdo)
+	local compass = Instance.new("Frame")
+	compass.Name = "CompassBadge"
+	compass.Position = UDim2.fromOffset(12, 12)
+	compass.Size = UDim2.fromOffset(38, 38)
+	compass.BackgroundColor3 = Color3.fromRGB(14, 22, 33)
+	compass.BackgroundTransparency = 0.1
+	compass.ZIndex = 46
+	compass.Parent = mapViewport
+	createCorner(compass, 99)
+	createStroke(compass, Color3.fromRGB(58, 84, 112), 1.2, 0.2)
 
-	-- Controles flutuantes no canto do mapa (+, -, Você, 3 Cidades)
-	local controlsBox = Instance.new("Frame")
-	controlsBox.Name = "MapControls"
-	controlsBox.AnchorPoint = Vector2.new(1, 0)
-	controlsBox.Position = UDim2.new(1, -10, 0, 10)
-	controlsBox.AutomaticSize = Enum.AutomaticSize.Y
-	controlsBox.Size = UDim2.fromOffset(42, 0)
-	controlsBox.BackgroundTransparency = 1
-	controlsBox.ZIndex = 46
-	controlsBox.Parent = mapViewport
+	local compassArrow = Instance.new("TextLabel")
+	compassArrow.Position = UDim2.fromOffset(0, 3)
+	compassArrow.Size = UDim2.new(1, 0, 0, 15)
+	compassArrow.BackgroundTransparency = 1
+	compassArrow.Font = Enum.Font.GothamBlack
+	compassArrow.TextSize = 11
+	compassArrow.TextColor3 = Color3.fromRGB(248, 88, 92)
+	compassArrow.Text = "▲"
+	compassArrow.ZIndex = 47
+	compassArrow.Parent = compass
+
+	local compassN = Instance.new("TextLabel")
+	compassN.Position = UDim2.fromOffset(0, 17)
+	compassN.Size = UDim2.new(1, 0, 0, 16)
+	compassN.BackgroundTransparency = 1
+	compassN.Font = Enum.Font.GothamBlack
+	compassN.TextSize = 11
+	compassN.TextColor3 = Color3.fromRGB(220, 234, 250)
+	compassN.Text = "N"
+	compassN.ZIndex = 47
+	compassN.Parent = compass
+
+	-- Dock vertical uniforme de ferramentas de câmera (canto superior direito)
+	local controlsDock = Instance.new("Frame")
+	controlsDock.Name = "MapControls"
+	controlsDock.AnchorPoint = Vector2.new(1, 0)
+	controlsDock.Position = UDim2.new(1, -12, 0, 12)
+	controlsDock.AutomaticSize = Enum.AutomaticSize.Y
+	controlsDock.Size = UDim2.fromOffset(42, 0)
+	controlsDock.BackgroundColor3 = Color3.fromRGB(13, 20, 30)
+	controlsDock.BackgroundTransparency = 0.1
+	controlsDock.ZIndex = 46
+	controlsDock.Parent = mapViewport
+	createCorner(controlsDock, 11)
+	createStroke(controlsDock, Color3.fromRGB(54, 78, 104), 1.2, 0.2)
+	createPadding(controlsDock, 4, 4, 4, 5)
 
 	local ctrlLayout = Instance.new("UIListLayout")
-	ctrlLayout.Padding = UDim.new(0, 6)
-	ctrlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	ctrlLayout.Padding = UDim.new(0, 4)
+	ctrlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	ctrlLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	ctrlLayout.Parent = controlsBox
+	ctrlLayout.Parent = controlsDock
 
-	local function makeMapToolBtn(name: string, text: string, order: number, width: number): TextButton
+	local function makeDockBtn(name: string, symbol: string, order: number, textSize: number): TextButton
 		local b = Instance.new("TextButton")
 		b.Name = name
 		b.LayoutOrder = order
-		b.Size = UDim2.fromOffset(width, 32)
-		b.BackgroundColor3 = Color3.fromRGB(20, 29, 40)
-		b.BackgroundTransparency = 0.08
-		b.Font = Enum.Font.GothamBold
-		b.TextSize = 14
-		b.TextColor3 = Config.Colors.TextPrimary
-		b.Text = text
-		b.ZIndex = 46
-		b.Parent = controlsBox
+		b.Size = UDim2.fromOffset(34, 30)
+		b.BackgroundColor3 = Color3.fromRGB(22, 33, 47)
+		b.Font = Enum.Font.GothamBlack
+		b.TextSize = textSize
+		b.TextColor3 = Color3.fromRGB(232, 242, 255)
+		b.Text = symbol
+		b.ZIndex = 47
+		b.Parent = controlsDock
 		createCorner(b, 8)
-		createStroke(b, Color3.fromRGB(58, 76, 98), 1.2, 0.15)
+		b.MouseEnter:Connect(function()
+			b.BackgroundColor3 = Color3.fromRGB(36, 54, 76)
+		end)
+		b.MouseLeave:Connect(function()
+			b.BackgroundColor3 = Color3.fromRGB(22, 33, 47)
+		end)
 		return b
 	end
 
-	local zoomInBtn = makeMapToolBtn("ZoomIn", "+", 1, 34)
-	local zoomOutBtn = makeMapToolBtn("ZoomOut", "-", 2, 34)
-	local centerPlayerBtn = makeMapToolBtn("CenterPlayer", "Você", 3, 52)
-	centerPlayerBtn.TextSize = 11
-	local overviewBtn = makeMapToolBtn("Overview", "Todas", 4, 52)
-	overviewBtn.TextSize = 11
+	local zoomInBtn = makeDockBtn("ZoomIn", "+", 1, 17)
+	local zoomReadout = Instance.new("TextLabel")
+	zoomReadout.LayoutOrder = 2
+	zoomReadout.Size = UDim2.fromOffset(34, 16)
+	zoomReadout.BackgroundTransparency = 1
+	zoomReadout.Font = Enum.Font.GothamBold
+	zoomReadout.TextSize = 9
+	zoomReadout.TextColor3 = Color3.fromRGB(138, 164, 192)
+	zoomReadout.Text = "1.0×"
+	zoomReadout.ZIndex = 47
+	zoomReadout.Parent = controlsDock
 
-	-- Rosa dos ventos compacta no canto superior esquerdo do mapa
-	local compass = Instance.new("TextLabel")
-	compass.Position = UDim2.fromOffset(10, 10)
-	compass.Size = UDim2.fromOffset(30, 30)
-	compass.BackgroundColor3 = Color3.fromRGB(20, 29, 40)
-	compass.BackgroundTransparency = 0.12
-	compass.Font = Enum.Font.GothamBlack
-	compass.TextSize = 12
-	compass.TextColor3 = Color3.fromRGB(160, 210, 255)
-	compass.Text = "N↑"
-	compass.ZIndex = 46
-	compass.Parent = mapViewport
-	createCorner(compass, 8)
-	createStroke(compass, Color3.fromRGB(58, 76, 98), 1.1, 0.25)
+	local zoomOutBtn = makeDockBtn("ZoomOut", "−", 3, 17)
 
-	-- Dica flutuante no topo do mapa
-	local hintPill = Instance.new("TextLabel")
-	hintPill.AnchorPoint = Vector2.new(0.5, 0)
-	hintPill.Position = UDim2.new(0.5, 0, 0, 10)
-	hintPill.AutomaticSize = Enum.AutomaticSize.X
-	hintPill.Size = UDim2.fromOffset(0, 24)
-	hintPill.BackgroundColor3 = Color3.fromRGB(16, 24, 34)
-	hintPill.BackgroundTransparency = 0.16
-	hintPill.Font = Enum.Font.Gotham
-	hintPill.TextSize = 11
-	hintPill.TextColor3 = Config.Colors.TextMuted
-	hintPill.Text = "Clique para marcar • Duplo clique para teleportar • Arraste / Roda do mouse"
-	hintPill.ZIndex = 46
-	hintPill.Parent = mapViewport
-	createCorner(hintPill, 99)
-	local hintPad = Instance.new("UIPadding")
-	hintPad.PaddingLeft = UDim.new(0, 10)
-	hintPad.PaddingRight = UDim.new(0, 10)
-	hintPad.Parent = hintPill
+	local dockDiv = Instance.new("Frame")
+	dockDiv.LayoutOrder = 4
+	dockDiv.Size = UDim2.fromOffset(24, 1)
+	dockDiv.BackgroundColor3 = Color3.fromRGB(48, 68, 90)
+	dockDiv.BorderSizePixel = 0
+	dockDiv.ZIndex = 47
+	dockDiv.Parent = controlsDock
 
-	-- Legenda e escala no rodapé do mapa
+	local centerPlayerBtn = makeDockBtn("CenterPlayer", "◎", 5, 14)
+	centerPlayerBtn.TextColor3 = Color3.fromRGB(92, 236, 255)
+	local overviewBtn = makeDockBtn("Overview", "3C", 6, 10)
+
+	-- Barra inferior do mapa: Legenda + Escala cartográfica
 	local bottomBar = Instance.new("Frame")
 	bottomBar.AnchorPoint = Vector2.new(0, 1)
-	bottomBar.Position = UDim2.new(0, 10, 1, -10)
-	bottomBar.Size = UDim2.new(1, -20, 0, 26)
+	bottomBar.Position = UDim2.new(0, 12, 1, -10)
+	bottomBar.Size = UDim2.new(1, -24, 0, 28)
 	bottomBar.BackgroundTransparency = 1
 	bottomBar.ZIndex = 46
 	bottomBar.Parent = mapViewport
 
 	local legendPill = Instance.new("Frame")
+	legendPill.AnchorPoint = Vector2.new(0, 0.5)
+	legendPill.Position = UDim2.fromScale(0, 0.5)
 	legendPill.AutomaticSize = Enum.AutomaticSize.X
-	legendPill.Size = UDim2.fromOffset(0, 24)
-	legendPill.BackgroundColor3 = Color3.fromRGB(15, 22, 31)
-	legendPill.BackgroundTransparency = 0.14
+	legendPill.Size = UDim2.fromOffset(0, 26)
+	legendPill.BackgroundColor3 = Color3.fromRGB(12, 19, 29)
+	legendPill.BackgroundTransparency = 0.1
 	legendPill.ZIndex = 46
 	legendPill.Parent = bottomBar
-	createCorner(legendPill, 7)
+	createCorner(legendPill, 8)
+	createStroke(legendPill, Color3.fromRGB(44, 64, 86), 1, 0.3)
+	createPadding(legendPill, 9, 10, 0, 0)
 
 	local legLayout = Instance.new("UIListLayout")
 	legLayout.FillDirection = Enum.FillDirection.Horizontal
 	legLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	legLayout.Padding = UDim.new(0, 8)
+	legLayout.Padding = UDim.new(0, 10)
 	legLayout.Parent = legendPill
-
-	local legPad = Instance.new("UIPadding")
-	legPad.PaddingLeft = UDim.new(0, 8)
-	legPad.PaddingRight = UDim.new(0, 10)
-	legPad.Parent = legendPill
 
 	for _, cInfo in ipairs(CityMapData.Cities) do
 		local item = Instance.new("Frame")
@@ -471,11 +764,11 @@ function CityMapModal.Init(
 		local il = Instance.new("UIListLayout")
 		il.FillDirection = Enum.FillDirection.Horizontal
 		il.VerticalAlignment = Enum.VerticalAlignment.Center
-		il.Padding = UDim.new(0, 4)
+		il.Padding = UDim.new(0, 5)
 		il.Parent = item
 
 		local dot = Instance.new("Frame")
-		dot.Size = UDim2.fromOffset(9, 9)
+		dot.Size = UDim2.fromOffset(8, 8)
 		dot.BackgroundColor3 = cInfo.borderColor
 		dot.BorderSizePixel = 0
 		dot.ZIndex = 47
@@ -488,168 +781,293 @@ function CityMapModal.Init(
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamSemibold
 		lbl.TextSize = 10
-		lbl.TextColor3 = Config.Colors.TextPrimary
+		lbl.TextColor3 = Color3.fromRGB(218, 230, 244)
 		lbl.Text = cInfo.shortName
 		lbl.ZIndex = 47
 		lbl.Parent = item
 	end
 
+	-- Dica discreta no topo-esquerda ao lado da bússola
+	local hintPill = Instance.new("TextLabel")
+	hintPill.Position = UDim2.fromOffset(58, 17)
+	hintPill.AutomaticSize = Enum.AutomaticSize.X
+	hintPill.Size = UDim2.fromOffset(0, 26)
+	hintPill.BackgroundColor3 = Color3.fromRGB(12, 19, 29)
+	hintPill.BackgroundTransparency = 0.16
+	hintPill.Font = Enum.Font.GothamMedium
+	hintPill.TextSize = 10
+	hintPill.TextColor3 = Color3.fromRGB(164, 186, 210)
+	hintPill.Text = "Clique: marcar  •  Duplo clique: ir  •  Scroll: zoom"
+	hintPill.ZIndex = 46
+	hintPill.Parent = mapViewport
+	createCorner(hintPill, 8)
+	createStroke(hintPill, Color3.fromRGB(42, 62, 84), 1, 0.4)
+	createPadding(hintPill, 10, 10, 0, 0)
+
+	-- Escala cartográfica com hastes laterais
 	local scaleBox = Instance.new("Frame")
 	scaleBox.AnchorPoint = Vector2.new(1, 0.5)
 	scaleBox.Position = UDim2.new(1, 0, 0.5, 0)
-	scaleBox.Size = UDim2.fromOffset(100, 22)
-	scaleBox.BackgroundColor3 = Color3.fromRGB(15, 22, 31)
-	scaleBox.BackgroundTransparency = 0.14
+	scaleBox.Size = UDim2.fromOffset(96, 26)
+	scaleBox.BackgroundColor3 = Color3.fromRGB(12, 19, 29)
+	scaleBox.BackgroundTransparency = 0.1
 	scaleBox.ZIndex = 46
 	scaleBox.Parent = bottomBar
-	createCorner(scaleBox, 6)
+	createCorner(scaleBox, 8)
+	createStroke(scaleBox, Color3.fromRGB(44, 64, 86), 1, 0.3)
 
 	local scaleBar = Instance.new("Frame")
 	scaleBar.AnchorPoint = Vector2.new(0.5, 1)
-	scaleBar.Position = UDim2.new(0.5, 0, 1, -4)
-	scaleBar.Size = UDim2.fromOffset(60, 2)
-	scaleBar.BackgroundColor3 = Color3.fromRGB(220, 232, 245)
+	scaleBar.Position = UDim2.new(0.5, 0, 1, -5)
+	scaleBar.Size = UDim2.fromOffset(64, 2)
+	scaleBar.BackgroundColor3 = Color3.fromRGB(224, 236, 250)
 	scaleBar.BorderSizePixel = 0
 	scaleBar.ZIndex = 47
 	scaleBar.Parent = scaleBox
 
+	local tickL = Instance.new("Frame")
+	tickL.AnchorPoint = Vector2.new(0, 1)
+	tickL.Position = UDim2.fromScale(0, 1)
+	tickL.Size = UDim2.fromOffset(2, 5)
+	tickL.BackgroundColor3 = Color3.fromRGB(224, 236, 250)
+	tickL.BorderSizePixel = 0
+	tickL.ZIndex = 47
+	tickL.Parent = scaleBar
+
+	local tickR = Instance.new("Frame")
+	tickR.AnchorPoint = Vector2.new(1, 1)
+	tickR.Position = UDim2.fromScale(1, 1)
+	tickR.Size = UDim2.fromOffset(2, 5)
+	tickR.BackgroundColor3 = Color3.fromRGB(224, 236, 250)
+	tickR.BorderSizePixel = 0
+	tickR.ZIndex = 47
+	tickR.Parent = scaleBar
+
 	local scaleLbl = Instance.new("TextLabel")
-	scaleLbl.Size = UDim2.new(1, 0, 1, -5)
+	scaleLbl.Size = UDim2.new(1, 0, 0, 15)
+	scaleLbl.Position = UDim2.fromOffset(0, 2)
 	scaleLbl.BackgroundTransparency = 1
 	scaleLbl.Font = Enum.Font.GothamBold
 	scaleLbl.TextSize = 10
-	scaleLbl.TextColor3 = Config.Colors.TextPrimary
+	scaleLbl.TextColor3 = Color3.fromRGB(224, 236, 250)
 	scaleLbl.Text = "5 km"
 	scaleLbl.ZIndex = 47
 	scaleLbl.Parent = scaleBox
 
-	-- Painel Lateral Direito (Busca, Lista e Botão de Teleporte)
+	-- Painel Lateral Direito (Busca + Lista categorizada + Card de Destino)
 	local sidePanel = Instance.new("Frame")
 	sidePanel.Name = "SidePanel"
-	sidePanel.Position = UDim2.new(0.64, 4, 0, 0)
-	sidePanel.Size = UDim2.new(0.36, -4, 1, 0)
-	sidePanel.BackgroundColor3 = Color3.fromRGB(19, 27, 36)
+	sidePanel.Position = UDim2.new(0.65, 4, 0, 0)
+	sidePanel.Size = UDim2.new(0.35, -4, 1, 0)
+	sidePanel.BackgroundColor3 = Color3.fromRGB(16, 24, 35)
 	sidePanel.ZIndex = 33
 	sidePanel.Parent = body
-	createCorner(sidePanel, 12)
-	createStroke(sidePanel, Color3.fromRGB(40, 56, 74), 1.2, 0.2)
+	createCorner(sidePanel, 14)
+	createStroke(sidePanel, Color3.fromRGB(46, 66, 90), 1.3, 0.18)
+
+	local searchWrap = Instance.new("Frame")
+	searchWrap.Name = "SearchContainer"
+	searchWrap.Position = UDim2.fromOffset(12, 12)
+	searchWrap.Size = UDim2.new(1, -24, 0, 38)
+	searchWrap.BackgroundColor3 = Color3.fromRGB(10, 16, 24)
+	searchWrap.ZIndex = 34
+	searchWrap.Parent = sidePanel
+	createCorner(searchWrap, 10)
+	local searchStroke = createStroke(searchWrap, Color3.fromRGB(50, 72, 96), 1.2, 0.22)
+	addSearchMagnifier(searchWrap, Color3.fromRGB(122, 154, 188), 35)
 
 	local searchBox = Instance.new("TextBox")
 	searchBox.Name = "CitySearchBox"
-	searchBox.Position = UDim2.fromOffset(10, 10)
-	searchBox.Size = UDim2.new(1, -20, 0, 34)
-	searchBox.BackgroundColor3 = Color3.fromRGB(26, 36, 48)
-	searchBox.Font = Enum.Font.Gotham
+	searchBox.Position = UDim2.fromOffset(34, 0)
+	searchBox.Size = UDim2.new(1, -66, 1, 0)
+	searchBox.BackgroundTransparency = 1
+	searchBox.Font = Enum.Font.GothamMedium
 	searchBox.TextSize = 12
-	searchBox.TextColor3 = Config.Colors.TextPrimary
-	searchBox.PlaceholderText = "Buscar rua, rodovia ou local..."
-	searchBox.PlaceholderColor3 = Config.Colors.TextMuted
+	searchBox.TextXAlignment = Enum.TextXAlignment.Left
+	searchBox.TextColor3 = Color3.fromRGB(238, 245, 255)
+	searchBox.PlaceholderText = "Buscar rua, avenida, BR ou setor..."
+	searchBox.PlaceholderColor3 = Color3.fromRGB(112, 134, 160)
 	searchBox.ClearTextOnFocus = false
 	searchBox.Text = ""
-	searchBox.ZIndex = 34
-	searchBox.Parent = sidePanel
-	createCorner(searchBox, 8)
-	createStroke(searchBox, Color3.fromRGB(54, 72, 94), 1, 0.3)
+	searchBox.ZIndex = 35
+	searchBox.Parent = searchWrap
 
-	local sbPad = Instance.new("UIPadding")
-	sbPad.PaddingLeft = UDim.new(0, 10)
-	sbPad.PaddingRight = UDim.new(0, 10)
-	sbPad.Parent = searchBox
+	local clearSearchBtn = Instance.new("TextButton")
+	clearSearchBtn.AnchorPoint = Vector2.new(1, 0.5)
+	clearSearchBtn.Position = UDim2.new(1, -8, 0.5, 0)
+	clearSearchBtn.Size = UDim2.fromOffset(22, 22)
+	clearSearchBtn.BackgroundColor3 = Color3.fromRGB(30, 42, 58)
+	clearSearchBtn.Text = ""
+	clearSearchBtn.Visible = false
+	clearSearchBtn.ZIndex = 35
+	clearSearchBtn.Parent = searchWrap
+	createCorner(clearSearchBtn, 99)
+	addCrossIcon(clearSearchBtn, 9, 1.8, Color3.fromRGB(196, 214, 234), 36)
+
+	searchBox.Focused:Connect(function()
+		searchStroke.Color = Config.Colors.IFSulGreen
+		searchStroke.Transparency = 0
+	end)
+	searchBox.FocusLost:Connect(function()
+		searchStroke.Color = Color3.fromRGB(50, 72, 96)
+		searchStroke.Transparency = 0.22
+	end)
+	clearSearchBtn.MouseButton1Click:Connect(function()
+		searchBox.Text = ""
+	end)
+
+	-- Cabeçalho da lista de locais
+	local listHeader = Instance.new("Frame")
+	listHeader.Position = UDim2.fromOffset(14, 56)
+	listHeader.Size = UDim2.new(1, -28, 0, 18)
+	listHeader.BackgroundTransparency = 1
+	listHeader.ZIndex = 34
+	listHeader.Parent = sidePanel
 
 	local listCountLbl = Instance.new("TextLabel")
-	listCountLbl.Position = UDim2.fromOffset(12, 48)
-	listCountLbl.Size = UDim2.new(1, -24, 0, 16)
+	listCountLbl.Size = UDim2.new(1, -48, 1, 0)
 	listCountLbl.BackgroundTransparency = 1
-	listCountLbl.Font = Enum.Font.GothamSemibold
-	listCountLbl.TextSize = 11
+	listCountLbl.Font = Enum.Font.GothamBold
+	listCountLbl.TextSize = 10
 	listCountLbl.TextXAlignment = Enum.TextXAlignment.Left
-	listCountLbl.TextColor3 = Config.Colors.TextMuted
-	listCountLbl.Text = "Destaques das 3 cidades"
+	listCountLbl.TextColor3 = Color3.fromRGB(130, 154, 182)
+	listCountLbl.Text = "DESTAQUES DA REGIÃO"
 	listCountLbl.ZIndex = 34
-	listCountLbl.Parent = sidePanel
+	listHeader.Parent = sidePanel
+	listCountLbl.Parent = listHeader
+
+	local countPill = Instance.new("TextLabel")
+	countPill.AnchorPoint = Vector2.new(1, 0.5)
+	countPill.Position = UDim2.new(1, 0, 0.5, 0)
+	countPill.AutomaticSize = Enum.AutomaticSize.X
+	countPill.Size = UDim2.fromOffset(0, 16)
+	countPill.BackgroundColor3 = Color3.fromRGB(24, 36, 52)
+	countPill.Font = Enum.Font.GothamBold
+	countPill.TextSize = 10
+	countPill.TextColor3 = Color3.fromRGB(184, 208, 236)
+	countPill.Text = "28"
+	countPill.ZIndex = 34
+	countPill.Parent = listHeader
+	createCorner(countPill, 99)
+	createPadding(countPill, 7, 7, 0, 0)
 
 	local resultsList = Instance.new("ScrollingFrame")
 	resultsList.Name = "ResultsList"
-	resultsList.Position = UDim2.fromOffset(10, 68)
-	resultsList.Size = UDim2.new(1, -20, 1, -204)
+	resultsList.Position = UDim2.fromOffset(12, 78)
+	resultsList.Size = UDim2.new(1, -24, 1, -216)
 	resultsList.BackgroundTransparency = 1
 	resultsList.ClipsDescendants = true
-	resultsList.ScrollBarThickness = 5
+	resultsList.ScrollBarThickness = 4
+	resultsList.ScrollBarImageColor3 = Color3.fromRGB(78, 108, 140)
 	resultsList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	resultsList.CanvasSize = UDim2.fromOffset(0, 0)
 	resultsList.ZIndex = 34
 	resultsList.Parent = sidePanel
+	createPadding(resultsList, 0, 6, 1, 6)
 
 	local resultsLayout = Instance.new("UIListLayout")
-	resultsLayout.Padding = UDim.new(0, 5)
+	resultsLayout.Padding = UDim.new(0, 6)
 	resultsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	resultsLayout.Parent = resultsList
 
-	-- Card inferior com detalhes do destino selecionado + botão Teleportar
+	-- Card inferior de destino selecionado + CTA de teleporte
 	local targetCard = Instance.new("Frame")
 	targetCard.Name = "SelectedTargetCard"
 	targetCard.AnchorPoint = Vector2.new(0, 1)
-	targetCard.Position = UDim2.new(0, 10, 1, -10)
-	targetCard.Size = UDim2.new(1, -20, 0, 112)
-	targetCard.BackgroundColor3 = Color3.fromRGB(24, 34, 46)
+	targetCard.Position = UDim2.new(0, 12, 1, -12)
+	targetCard.Size = UDim2.new(1, -24, 0, 118)
+	targetCard.BackgroundColor3 = Color3.fromRGB(22, 33, 47)
 	targetCard.ZIndex = 34
 	targetCard.Parent = sidePanel
-	createCorner(targetCard, 10)
-	createStroke(targetCard, Config.Colors.IFSulGreen, 1.3, 0.25)
+	createCorner(targetCard, 12)
+	local targetCardStroke = createStroke(targetCard, Config.Colors.IFSulGreen, 1.4, 0.2)
 
-	local selCityLbl = Instance.new("TextLabel")
-	selCityLbl.Position = UDim2.fromOffset(10, 8)
-	selCityLbl.Size = UDim2.new(1, -20, 0, 14)
-	selCityLbl.BackgroundTransparency = 1
-	selCityLbl.Font = Enum.Font.GothamBold
-	selCityLbl.TextSize = 10
-	selCityLbl.TextXAlignment = Enum.TextXAlignment.Left
-	selCityLbl.TextColor3 = Config.Colors.IFSulGreen
-	selCityLbl.Text = "SAPUCAIA DO SUL"
-	selCityLbl.ZIndex = 35
-	selCityLbl.Parent = targetCard
+	local tcGrad = Instance.new("UIGradient")
+	tcGrad.Rotation = 90
+	tcGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 42, 60)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 27, 39)),
+	})
+	tcGrad.Parent = targetCard
+
+	local selCityPill = Instance.new("TextLabel")
+	selCityPill.Position = UDim2.fromOffset(12, 10)
+	selCityPill.AutomaticSize = Enum.AutomaticSize.X
+	selCityPill.Size = UDim2.fromOffset(0, 18)
+	selCityPill.BackgroundColor3 = Color3.fromRGB(14, 22, 32)
+	selCityPill.BackgroundTransparency = 0.2
+	selCityPill.Font = Enum.Font.GothamBlack
+	selCityPill.TextSize = 9
+	selCityPill.TextColor3 = Config.Colors.IFSulGreen
+	selCityPill.Text = "● SAPUCAIA DO SUL"
+	selCityPill.ZIndex = 35
+	selCityPill.Parent = targetCard
+	createCorner(selCityPill, 99)
+	createPadding(selCityPill, 8, 8, 0, 0)
+
+	local selDistLbl = Instance.new("TextLabel")
+	selDistLbl.AnchorPoint = Vector2.new(1, 0)
+	selDistLbl.Position = UDim2.new(1, -12, 0, 11)
+	selDistLbl.Size = UDim2.fromOffset(92, 16)
+	selDistLbl.BackgroundTransparency = 1
+	selDistLbl.Font = Enum.Font.GothamBold
+	selDistLbl.TextSize = 10
+	selDistLbl.TextXAlignment = Enum.TextXAlignment.Right
+	selDistLbl.TextColor3 = Color3.fromRGB(168, 194, 222)
+	selDistLbl.Text = ""
+	selDistLbl.ZIndex = 35
+	selDistLbl.Parent = targetCard
 
 	local selTitleLbl = Instance.new("TextLabel")
-	selTitleLbl.Position = UDim2.fromOffset(10, 23)
-	selTitleLbl.Size = UDim2.new(1, -20, 0, 18)
+	selTitleLbl.Position = UDim2.fromOffset(12, 31)
+	selTitleLbl.Size = UDim2.new(1, -24, 0, 20)
 	selTitleLbl.BackgroundTransparency = 1
-	selTitleLbl.Font = Enum.Font.GothamBold
-	selTitleLbl.TextSize = 13
+	selTitleLbl.Font = Enum.Font.GothamBlack
+	selTitleLbl.TextSize = 14
 	selTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	selTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	selTitleLbl.TextColor3 = Config.Colors.TextPrimary
+	selTitleLbl.TextColor3 = Color3.fromRGB(244, 248, 255)
 	selTitleLbl.Text = "IFSul — Portaria Principal"
 	selTitleLbl.ZIndex = 35
 	selTitleLbl.Parent = targetCard
 
 	local selMetaLbl = Instance.new("TextLabel")
-	selMetaLbl.Position = UDim2.fromOffset(10, 42)
-	selMetaLbl.Size = UDim2.new(1, -20, 0, 16)
+	selMetaLbl.Position = UDim2.fromOffset(12, 51)
+	selMetaLbl.Size = UDim2.new(1, -24, 0, 16)
 	selMetaLbl.BackgroundTransparency = 1
-	selMetaLbl.Font = Enum.Font.Gotham
+	selMetaLbl.Font = Enum.Font.GothamMedium
 	selMetaLbl.TextSize = 11
 	selMetaLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	selMetaLbl.TextXAlignment = Enum.TextXAlignment.Left
-	selMetaLbl.TextColor3 = Config.Colors.TextMuted
-	selMetaLbl.Text = "Clique em qualquer ponto do mapa"
+	selMetaLbl.TextColor3 = Color3.fromRGB(142, 166, 192)
+	selMetaLbl.Text = "Câmpus Sapucaia do Sul (Spawn)"
 	selMetaLbl.ZIndex = 35
 	selMetaLbl.Parent = targetCard
 
 	local teleportBtn = Instance.new("TextButton")
 	teleportBtn.Name = "TeleportButton"
 	teleportBtn.AnchorPoint = Vector2.new(0, 1)
-	teleportBtn.Position = UDim2.new(0, 10, 1, -8)
-	teleportBtn.Size = UDim2.new(1, -20, 0, 36)
-	teleportBtn.BackgroundColor3 = Config.Colors.IFSulGreen
-	teleportBtn.Font = Enum.Font.GothamBold
-	teleportBtn.TextSize = 14
+	teleportBtn.Position = UDim2.new(0, 12, 1, -10)
+	teleportBtn.Size = UDim2.new(1, -24, 0, 38)
+	teleportBtn.BackgroundColor3 = Color3.fromRGB(44, 174, 74)
+	teleportBtn.Font = Enum.Font.GothamBlack
+	teleportBtn.TextSize = 13
 	teleportBtn.TextColor3 = Color3.new(1, 1, 1)
-	teleportBtn.Text = "Teleportar para cá"
+	teleportBtn.Text = "Teleportar para este local  →"
 	teleportBtn.ZIndex = 35
 	teleportBtn.Parent = targetCard
-	createCorner(teleportBtn, 8)
+	createCorner(teleportBtn, 9)
+	createStroke(teleportBtn, Color3.fromRGB(112, 238, 138), 1, 0.45)
 
-	-- Estado de câmera / seleção / teleporte
+	local tpGrad = Instance.new("UIGradient")
+	tpGrad.Rotation = 90
+	tpGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(54, 196, 86)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(32, 138, 56)),
+	})
+	tpGrad.Parent = teleportBtn
+
+	-- Estado de câmera, declutter e seleção
 	local activeCityFilter = "all"
 	local zoom = 1.0
 	local centerU, centerV = worldToNorm((world.minXM + world.maxXM) * 0.5, (world.minZM + world.maxZM) * 0.5)
@@ -664,13 +1082,114 @@ function CityMapModal.Init(
 		targetKey = "spawn",
 	}
 
+	local cityLabelAnchors: { WorldAnchorGui } = {}
+	local shieldAnchors: { WorldAnchorGui } = {}
+	local pinRecords: { PinRecord } = {}
+	local campusBadgeBtn: TextButton? = nil
+	local campusCu, campusCv = worldToNorm(CityMapData.Campus.centerM.x, CityMapData.Campus.centerM.z)
+
 	local function getBaseSide(): number
 		local vpSize = mapViewport.AbsoluteSize
 		local minSide = math.min(vpSize.X, vpSize.Y)
 		if minSide < 10 then
 			return 420
 		end
-		return math.max(320, minSide * 1.03)
+		return math.max(300, minSide * 0.94)
+	end
+
+	local function getPlayerMeters(): (number?, number?)
+		local char = player.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if hrp then
+			return hrp.Position.X * Config.METERS_PER_STUD, hrp.Position.Z * Config.METERS_PER_STUD
+		end
+		return nil, nil
+	end
+
+	-- Oculta automaticamente escudos e pins que colidiriam com rótulos principais no zoom atual
+	local function updateOverlayDeclutter(left: number, top: number, side: number)
+		type Box2D = { x0: number, y0: number, x1: number, y1: number }
+		local occupied: { Box2D } = {}
+
+		local function overlaps(b: Box2D): boolean
+			for _, o in ipairs(occupied) do
+				if b.x0 < o.x1 and b.x1 > o.x0 and b.y0 < o.y1 and b.y1 > o.y0 then
+					return true
+				end
+			end
+			return false
+		end
+
+		local function pushPxBox(sx: number, sy: number, hw: number, hh: number)
+			table.insert(occupied, { x0 = sx - hw, y0 = sy - hh, x1 = sx + hw, y1 = sy + hh })
+		end
+
+		-- 1. Reserva espaço do jogador ("VOCÊ") e do destino selecionado
+		local px, pz = getPlayerMeters()
+		if px and pz then
+			local pu, pv = worldToNorm(px, pz)
+			pushPxBox(left + pu * side, top + pv * side - 6, 24, 22)
+		end
+		if targetMarker.Visible then
+			local tu, tv = worldToNorm(selectedTarget.x, selectedTarget.z)
+			pushPxBox(left + tu * side, top + tv * side, 16, 16)
+		end
+
+		-- 2. Selo do Câmpus IFSul: posicionado abaixo do ponto central em baixo zoom (não colide com "VOCÊ" acima)
+		if campusBadgeBtn then
+			if zoom >= CAMPUS_DETAIL_ZOOM then
+				local bu, bv = worldToNorm(-25, -165)
+				campusBadgeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+				campusBadgeBtn.Position = UDim2.fromScale(bu, bv)
+				campusBadgeBtn.Text = "★ IFSul Câmpus"
+				pushPxBox(left + bu * side, top + bv * side, 56, 15)
+			else
+				campusBadgeBtn.AnchorPoint = Vector2.new(0.5, 0)
+				campusBadgeBtn.Position = UDim2.new(campusCu, 0, campusCv, 10)
+				campusBadgeBtn.Text = if zoom >= 2.2 then "★ IFSul Câmpus" else "★ IFSul"
+				pushPxBox(left + campusCu * side, top + campusCv * side + 20, 42, 13)
+			end
+		end
+
+		-- 3. Títulos das 3 cidades
+		local showCityTitles = zoom < 9.5
+		for _, anc in ipairs(cityLabelAnchors) do
+			anc.gui.Visible = showCityTitles
+			if showCityTitles then
+				pushPxBox(left + anc.u * side, top + anc.v * side, anc.halfW, anc.halfH)
+			end
+		end
+
+		-- 4. Escudos rodoviários (BR-116, RS-240, ERS-118)
+		for _, sh in ipairs(shieldAnchors) do
+			local sx = left + sh.u * side
+			local sy = top + sh.v * side
+			local box: Box2D = { x0 = sx - sh.halfW, y0 = sy - sh.halfH, x1 = sx + sh.halfW, y1 = sy + sh.halfH }
+			if overlaps(box) then
+				sh.gui.Visible = false
+			else
+				sh.gui.Visible = true
+				table.insert(occupied, box)
+			end
+		end
+
+		-- 5. Pins clicáveis ordenados por prioridade
+		for _, rec in ipairs(pinRecords) do
+			if rec.isCampusSub and zoom < CAMPUS_DETAIL_ZOOM then
+				rec.button.Visible = false
+			else
+				local sx = left + rec.u * side
+				local sy = top + rec.v * side
+				local pad = if zoom >= 4.0 then 10 else 13
+				local box: Box2D = { x0 = sx - pad, y0 = sy - pad, x1 = sx + pad, y1 = sy + pad }
+				if overlaps(box) then
+					rec.button.Visible = false
+				else
+					rec.button.Visible = true
+					table.insert(occupied, box)
+				end
+			end
+		end
 	end
 
 	local function updateCanvasTransform()
@@ -680,7 +1199,7 @@ function CityMapModal.Init(
 			return
 		end
 
-		centerU = math.clamp(centerU, 0.08, 0.92)
+		centerU = math.clamp(centerU, 0.06, 0.94)
 		centerV = math.clamp(centerV, 0.04, 0.96)
 
 		local baseSide = getBaseSide()
@@ -690,16 +1209,28 @@ function CityMapModal.Init(
 
 		mapWorldCanvas.Size = UDim2.fromOffset(math.round(side), math.round(side))
 		mapWorldCanvas.Position = UDim2.fromOffset(math.round(left), math.round(top))
-		tertiaryLayer.Visible = zoom >= TERTIARY_MIN_ZOOM
+		zoomReadout.Text = string.format("%.1f×", zoom)
+		hoverTooltip.Visible = false
 
-		-- Atualiza barra de escala
+		local showVec = (not basemapReady) or (zoom >= VECTOR_ROAD_ZOOM)
+		landLayer.Visible = not basemapReady
+		secondaryLayer.Visible = showVec
+		primaryLayer.Visible = showVec
+		highwayLayer.Visible = showVec
+		borderLayer.Visible = showVec
+		tertiaryLayer.Visible = (not basemapReady and zoom >= 1.6) or (zoom >= VECTOR_TERTIARY_ZOOM)
+		campusDetailLayer.Visible = zoom >= CAMPUS_DETAIL_ZOOM
+
+		updateOverlayDeclutter(left, top, side)
+
+		-- Atualiza escala cartográfica
 		local metersPerPx = world.spanM / side
-		local niceSteps = { 100, 200, 500, 1000, 2000, 5000, 10000 }
+		local niceSteps = { 50, 100, 200, 500, 1000, 2000, 5000, 10000 }
 		local chosenM = 5000
-		local chosenPx = 70
+		local chosenPx = 68
 		for _, m in ipairs(niceSteps) do
 			local px = m / metersPerPx
-			if px >= 44 and px <= 116 then
+			if px >= 44 and px <= 112 then
 				chosenM = m
 				chosenPx = math.round(px)
 				break
@@ -708,9 +1239,31 @@ function CityMapModal.Init(
 				chosenPx = math.max(32, math.round(px))
 			end
 		end
-		scaleBox.Size = UDim2.fromOffset(math.max(66, chosenPx + 18), 22)
+		scaleBox.Size = UDim2.fromOffset(math.max(68, chosenPx + 22), 26)
 		scaleBar.Size = UDim2.fromOffset(chosenPx, 2)
 		scaleLbl.Text = if chosenM >= 1000 then (tostring(chosenM / 1000) .. " km") else (tostring(chosenM) .. " m")
+	end
+
+	local function onBasemapAssetReady()
+		if basemapReady then
+			return
+		end
+		if basemapImg.IsLoaded then
+			basemapReady = true
+			basemapImg.Visible = true
+			landLayer.Visible = false
+			updateCanvasTransform()
+		end
+	end
+
+	basemapImg:GetPropertyChangedSignal("IsLoaded"):Connect(onBasemapAssetReady)
+	if basemapImg.Image ~= "" then
+		task.spawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync({ basemapImg })
+			end)
+			onBasemapAssetReady()
+		end)
 	end
 
 	local function focusBoxMeters(minX: number, minZ: number, maxX: number, maxZ: number, maxZoomCap: number?)
@@ -721,7 +1274,11 @@ function CityMapModal.Init(
 
 		local uSpan = math.max(0.02, (maxX - minX) / world.spanM)
 		local vSpan = math.max(0.02, (maxZ - minZ) / world.spanM)
-		local fitZ = math.min((vw * 0.88) / (baseSide * uSpan), (vh * 0.88) / (baseSide * vSpan))
+
+		local safeW = math.max(180, vw - 64)
+		local safeH = math.max(150, vh - 96)
+		local fitZ = math.min(safeW / (baseSide * uSpan), safeH / (baseSide * vSpan))
+
 		zoom = math.clamp(fitZ, MIN_ZOOM, maxZoomCap or MAX_ZOOM)
 		centerU, centerV = worldToNorm((minX + maxX) * 0.5, (minZ + maxZ) * 0.5)
 		updateCanvasTransform()
@@ -735,54 +1292,52 @@ function CityMapModal.Init(
 		updateCanvasTransform()
 	end
 
-	local function getPlayerMeters(): (number?, number?)
-		local char = player.Character
-		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		if hrp then
-			return hrp.Position.X * Config.METERS_PER_STUD, hrp.Position.Z * Config.METERS_PER_STUD
-		end
-		return nil, nil
-	end
+	local rebuildResultsList: () -> ()
 
 	local function refreshSelectedCard()
-		local cColor = getCityColor(selectedTarget.city)
-		selCityLbl.Text = string.upper(getCityName(selectedTarget.city))
-		selCityLbl.TextColor3 = cColor
+		local cBorder = getCityBorderColor(selectedTarget.city)
+		selCityPill.Text = "● " .. utf8UpperPt(getCityName(selectedTarget.city))
+		selCityPill.TextColor3 = cBorder
+		targetCardStroke.Color = cBorder
 		selTitleLbl.Text = selectedTarget.title
+		selMetaLbl.Text = selectedTarget.subtitle
 
 		local px, pz = getPlayerMeters()
-		local distStr = ""
 		if px and pz then
 			local d = math.sqrt((selectedTarget.x - px) ^ 2 + (selectedTarget.z - pz) ^ 2)
-			distStr = " • " .. formatDistance(d) .. " daqui"
+			selDistLbl.Text = formatDistance(d) .. " daqui"
+		else
+			selDistLbl.Text = ""
 		end
-		selMetaLbl.Text = selectedTarget.subtitle .. distStr
 
 		local u, v = worldToNorm(selectedTarget.x, selectedTarget.z)
 		targetMarker.Position = UDim2.fromScale(u, v)
 		targetMarker.Visible = true
 	end
 
-	local function setSelectedTarget(target: SelectedTarget)
-		selectedTarget = target
-		refreshSelectedCard()
-	end
-
-	-- Índice pesquisável (Landmarks + Streets)
+	-- Índice pesquisável enriquecido com tags visuais
 	local searchEntries: { SearchEntry } = {}
 	for _, lm in ipairs(CityMapData.Landmarks) do
 		local tKey: string? = nil
+		local isCampus = false
 		if lm.id == "campus_portaria" then
 			tKey = "spawn"
+			isCampus = true
 		elseif lm.id == "campus_auditorio" then
 			tKey = "poi:poi_setor100_auditorio"
+			isCampus = true
 		elseif lm.id == "campus_biblioteca" then
 			tKey = "poi:poi_biblioteca_sul"
+			isCampus = true
 		elseif lm.id == "campus_esportes" then
 			tKey = "poi:poi_esportes"
+			isCampus = true
 		end
+		local kind, tag, overrideCol = classifyEntryTag(lm.title, lm.subtitle, isCampus)
 		table.insert(searchEntries, {
-			kind = "landmark",
+			id = lm.id,
+			kind = kind,
+			tag = tag,
 			city = lm.city,
 			title = lm.title,
 			subtitle = lm.subtitle,
@@ -791,22 +1346,41 @@ function CityMapModal.Init(
 			targetKey = tKey,
 			search = lm.search,
 			featured = true,
-			color = getCityColor(lm.city),
+			color = overrideCol or getCityBorderColor(lm.city),
 		})
 	end
-	for _, st in ipairs(CityMapData.Streets) do
+	for idx, st in ipairs(CityMapData.Streets) do
+		local sub = getCityName(st.city) .. " • " .. st.kind
+		local kind, tag, overrideCol = classifyEntryTag(st.name, sub, false)
 		table.insert(searchEntries, {
-			kind = "street",
+			id = "st_" .. tostring(idx),
+			kind = kind,
+			tag = tag,
 			city = st.city,
 			title = st.name,
-			subtitle = getCityName(st.city) .. " • " .. st.kind,
+			subtitle = sub,
 			x = st.x,
 			z = st.z,
 			targetKey = nil,
 			search = st.search,
 			featured = false,
-			color = getCityColor(st.city),
+			color = overrideCol or getCityBorderColor(st.city),
 		})
+	end
+
+	local rowVisualUpdaters: { () -> () } = {}
+
+	local function setSelectedTarget(target: SelectedTarget)
+		selectedTarget = target
+		refreshSelectedCard()
+		for _, fn in ipairs(rowVisualUpdaters) do
+			fn()
+		end
+		local vpSize = mapViewport.AbsoluteSize
+		if vpSize.X > 10 and vpSize.Y > 10 then
+			local side = getBaseSide() * zoom
+			updateOverlayDeclutter(vpSize.X * 0.5 - centerU * side, vpSize.Y * 0.5 - centerV * side, side)
+		end
 	end
 
 	local function executeTeleport(target: SelectedTarget)
@@ -814,7 +1388,7 @@ function CityMapModal.Init(
 			return
 		end
 		isTeleporting = true
-		teleportBtn.BackgroundColor3 = Color3.fromRGB(52, 68, 84)
+		teleportBtn.BackgroundColor3 = Color3.fromRGB(48, 66, 86)
 		teleportBtn.Text = "Carregando região..."
 
 		local payload: { [string]: any }
@@ -833,10 +1407,10 @@ function CityMapModal.Init(
 		end)
 
 		isTeleporting = false
-		teleportBtn.BackgroundColor3 = Config.Colors.IFSulGreen
+		teleportBtn.BackgroundColor3 = Color3.fromRGB(44, 174, 74)
 
 		if ok and typeof(res) == "table" and res.ok == true then
-			teleportBtn.Text = "Teleportar para cá"
+			teleportBtn.Text = "Teleportar para este local  →"
 			backdrop.Visible = false
 		else
 			local errMsg = if ok and typeof(res) == "table" and typeof(res.message) == "string"
@@ -851,18 +1425,21 @@ function CityMapModal.Init(
 		executeTeleport(selectedTarget)
 	end)
 
-	-- Reconstrução da lista lateral
-	local function rebuildResultsList()
+	rebuildResultsList = function()
+		table.clear(rowVisualUpdaters)
 		for _, child in ipairs(resultsList:GetChildren()) do
 			if child:IsA("Frame") then
 				child:Destroy()
 			end
 		end
 
-		local q = normalizeQuery(searchBox.Text)
+		local rawText = searchBox.Text
+		clearSearchBtn.Visible = rawText ~= ""
+		local q = normalizeQuery(rawText)
 		local maxShown = 65
 		local shown = 0
 		local totalMatched = 0
+		local px, pz = getPlayerMeters()
 
 		for idx, entry in ipairs(searchEntries) do
 			local cityMatch = (activeCityFilter == "all")
@@ -879,24 +1456,37 @@ function CityMapModal.Init(
 						local row = Instance.new("Frame")
 						row.Name = "Item_" .. tostring(idx)
 						row.LayoutOrder = idx
-						row.Size = UDim2.new(1, -6, 0, 44)
-						row.BackgroundColor3 = Color3.fromRGB(27, 37, 49)
+						row.Size = UDim2.new(1, 0, 0, 48)
+						row.BackgroundColor3 = Color3.fromRGB(22, 32, 46)
 						row.ZIndex = 35
 						row.Parent = resultsList
-						createCorner(row, 8)
+						createCorner(row, 10)
+						local rowStroke = createStroke(row, Color3.fromRGB(40, 58, 80), 1, 0.35)
 
-						local bar = Instance.new("Frame")
-						bar.Position = UDim2.fromOffset(4, 6)
-						bar.Size = UDim2.new(0, 4, 1, -12)
-						bar.BackgroundColor3 = entry.color
-						bar.BorderSizePixel = 0
-						bar.ZIndex = 36
-						bar.Parent = row
-						createCorner(bar, 2)
+						local iconBox = Instance.new("Frame")
+						iconBox.AnchorPoint = Vector2.new(0, 0.5)
+						iconBox.Position = UDim2.new(0, 8, 0.5, 0)
+						iconBox.Size = UDim2.fromOffset(30, 30)
+						iconBox.BackgroundColor3 = entry.color
+						iconBox.BackgroundTransparency = 0.82
+						iconBox.ZIndex = 36
+						iconBox.Parent = row
+						createCorner(iconBox, 8)
+						createStroke(iconBox, entry.color, 1, 0.45)
+
+						local iconTxt = Instance.new("TextLabel")
+						iconTxt.Size = UDim2.fromScale(1, 1)
+						iconTxt.BackgroundTransparency = 1
+						iconTxt.Font = Enum.Font.GothamBlack
+						iconTxt.TextSize = 10
+						iconTxt.TextColor3 = entry.color
+						iconTxt.Text = entry.tag
+						iconTxt.ZIndex = 37
+						iconTxt.Parent = iconBox
 
 						local pickBtn = Instance.new("TextButton")
-						pickBtn.Position = UDim2.fromOffset(12, 2)
-						pickBtn.Size = UDim2.new(1, -62, 1, -4)
+						pickBtn.Position = UDim2.fromOffset(45, 3)
+						pickBtn.Size = UDim2.new(1, -98, 1, -6)
 						pickBtn.BackgroundTransparency = 1
 						pickBtn.Text = ""
 						pickBtn.ZIndex = 36
@@ -910,10 +1500,16 @@ function CityMapModal.Init(
 						tLbl.TextSize = 12
 						tLbl.TextTruncate = Enum.TextTruncate.AtEnd
 						tLbl.TextXAlignment = Enum.TextXAlignment.Left
-						tLbl.TextColor3 = Config.Colors.TextPrimary
+						tLbl.TextColor3 = Color3.fromRGB(238, 245, 255)
 						tLbl.Text = entry.title
 						tLbl.ZIndex = 36
 						tLbl.Parent = pickBtn
+
+						local distSuffix = ""
+						if px and pz then
+							local d = math.sqrt((entry.x - px) ^ 2 + (entry.z - pz) ^ 2)
+							distSuffix = " • " .. formatDistance(d)
+						end
 
 						local sLbl = Instance.new("TextLabel")
 						sLbl.Position = UDim2.fromOffset(0, 21)
@@ -923,23 +1519,24 @@ function CityMapModal.Init(
 						sLbl.TextSize = 10
 						sLbl.TextTruncate = Enum.TextTruncate.AtEnd
 						sLbl.TextXAlignment = Enum.TextXAlignment.Left
-						sLbl.TextColor3 = Config.Colors.TextMuted
-						sLbl.Text = entry.subtitle
+						sLbl.TextColor3 = Color3.fromRGB(134, 156, 182)
+						sLbl.Text = entry.subtitle .. distSuffix
 						sLbl.ZIndex = 36
 						sLbl.Parent = pickBtn
 
 						local goBtn = Instance.new("TextButton")
 						goBtn.AnchorPoint = Vector2.new(1, 0.5)
-						goBtn.Position = UDim2.new(1, -6, 0.5, 0)
-						goBtn.Size = UDim2.fromOffset(42, 28)
-						goBtn.BackgroundColor3 = Config.Colors.IFSulGreen
+						goBtn.Position = UDim2.new(1, -8, 0.5, 0)
+						goBtn.Size = UDim2.fromOffset(40, 28)
+						goBtn.BackgroundColor3 = Color3.fromRGB(28, 96, 48)
 						goBtn.Font = Enum.Font.GothamBold
 						goBtn.TextSize = 11
-						goBtn.TextColor3 = Color3.new(1, 1, 1)
+						goBtn.TextColor3 = Color3.fromRGB(224, 252, 232)
 						goBtn.Text = "Ir"
 						goBtn.ZIndex = 36
 						goBtn.Parent = row
-						createCorner(goBtn, 6)
+						createCorner(goBtn, 7)
+						createStroke(goBtn, Color3.fromRGB(64, 186, 92), 1, 0.45)
 
 						local targetObj: SelectedTarget = {
 							title = entry.title,
@@ -951,9 +1548,41 @@ function CityMapModal.Init(
 							targetKey = entry.targetKey,
 						}
 
+						local isHovered = false
+						local function syncRowStyle()
+							local isSel = (math.abs(selectedTarget.x - entry.x) <= 2 and math.abs(selectedTarget.z - entry.z) <= 2 and selectedTarget.title == entry.title)
+							if isSel then
+								row.BackgroundColor3 = Color3.fromRGB(28, 45, 64)
+								rowStroke.Color = entry.color
+								rowStroke.Transparency = 0.05
+								goBtn.BackgroundColor3 = Config.Colors.IFSulGreen
+							elseif isHovered then
+								row.BackgroundColor3 = Color3.fromRGB(26, 39, 56)
+								rowStroke.Color = Color3.fromRGB(70, 98, 128)
+								rowStroke.Transparency = 0.2
+								goBtn.BackgroundColor3 = Color3.fromRGB(38, 138, 64)
+							else
+								row.BackgroundColor3 = Color3.fromRGB(22, 32, 46)
+								rowStroke.Color = Color3.fromRGB(40, 58, 80)
+								rowStroke.Transparency = 0.35
+								goBtn.BackgroundColor3 = Color3.fromRGB(28, 96, 48)
+							end
+						end
+						table.insert(rowVisualUpdaters, syncRowStyle)
+						syncRowStyle()
+
+						row.MouseEnter:Connect(function()
+							isHovered = true
+							syncRowStyle()
+						end)
+						row.MouseLeave:Connect(function()
+							isHovered = false
+							syncRowStyle()
+						end)
+
 						pickBtn.MouseButton1Click:Connect(function()
 							setSelectedTarget(targetObj)
-							focusPointMeters(entry.x, entry.z, math.max(zoom, 4.5))
+							focusPointMeters(entry.x, entry.z, if entry.targetKey then 11.0 else math.max(zoom, 4.5))
 						end)
 
 						goBtn.MouseButton1Click:Connect(function()
@@ -965,33 +1594,35 @@ function CityMapModal.Init(
 			end
 		end
 
+		countPill.Text = tostring(totalMatched)
 		if q == "" then
-			listCountLbl.Text = string.format("Destaques (%d locais)", totalMatched)
+			listCountLbl.Text = "DESTAQUES DA REGIÃO"
 		elseif totalMatched > maxShown then
-			listCountLbl.Text = string.format("Mostrando %d de %d resultados", shown, totalMatched)
+			listCountLbl.Text = string.format("MOSTRANDO %d DE %d", shown, totalMatched)
 		else
-			listCountLbl.Text = string.format("%d resultados encontrados", totalMatched)
+			listCountLbl.Text = "RESULTADOS DA BUSCA"
 		end
 	end
 
-	-- Botões de filtro rápido de cidades no cabeçalho
-	type FilterSpec = { id: string, label: string, color: Color3 }
+	-- Filtros regionais no cabeçalho com indicador colorido
+	type FilterSpec = { id: string, label: string, color: Color3, showDot: boolean }
 	local filterSpecs: { FilterSpec } = {
-		{ id = "all", label = "Todas", color = Color3.fromRGB(58, 76, 98) },
-		{ id = "campus", label = "IFSul", color = Config.Colors.IFSulGreen },
-		{ id = "sapucaia", label = "Sapucaia", color = getCityColor("sapucaia") },
-		{ id = "sao_leopoldo", label = "São Leopoldo", color = getCityColor("sao_leopoldo") },
-		{ id = "portao", label = "Portão", color = getCityColor("portao") },
+		{ id = "all", label = "Todas", color = Color3.fromRGB(52, 82, 116), showDot = false },
+		{ id = "campus", label = "IFSul", color = Config.Colors.IFSulGreen, showDot = true },
+		{ id = "sapucaia", label = "Sapucaia", color = getCityColor("sapucaia"), showDot = true },
+		{ id = "sao_leopoldo", label = "São Leopoldo", color = getCityColor("sao_leopoldo"), showDot = true },
+		{ id = "portao", label = "Portão", color = getCityColor("portao"), showDot = true },
 	}
-	local filterBtns: { [string]: TextButton } = {}
+	local filterBtns: { [string]: { btn: TextButton, lbl: TextLabel } } = {}
 
 	local function updateFilterStyles()
 		for _, spec in ipairs(filterSpecs) do
-			local b = filterBtns[spec.id]
-			if b then
+			local item = filterBtns[spec.id]
+			if item then
 				local active = (spec.id == activeCityFilter)
-				b.BackgroundColor3 = if active then spec.color else Color3.fromRGB(30, 40, 52)
-				b.TextColor3 = if active then Color3.new(1, 1, 1) else Config.Colors.TextMuted
+				item.btn.BackgroundColor3 = if active then spec.color else Color3.fromRGB(18, 27, 39)
+				item.btn.BackgroundTransparency = if active then 0.06 else 0.38
+				item.lbl.TextColor3 = if active then Color3.new(1, 1, 1) else Color3.fromRGB(168, 188, 212)
 			end
 		end
 	end
@@ -1018,22 +1649,42 @@ function CityMapModal.Init(
 		fb.Name = "Filter_" .. spec.id
 		fb.LayoutOrder = order
 		fb.AutomaticSize = Enum.AutomaticSize.X
-		fb.Size = UDim2.fromOffset(0, 28)
-		fb.BackgroundColor3 = Color3.fromRGB(30, 40, 52)
-		fb.Font = Enum.Font.GothamBold
-		fb.TextSize = 12
-		fb.TextColor3 = Config.Colors.TextMuted
-		fb.Text = spec.label
-		fb.ZIndex = 34
-		fb.Parent = filterBar
+		fb.Size = UDim2.fromOffset(0, 26)
+		fb.BackgroundColor3 = Color3.fromRGB(18, 27, 39)
+		fb.Text = ""
+		fb.ZIndex = 35
+		fb.Parent = filterTrack
 		createCorner(fb, 99)
+		createPadding(fb, 10, 11, 0, 0)
 
-		local fp = Instance.new("UIPadding")
-		fp.PaddingLeft = UDim.new(0, 12)
-		fp.PaddingRight = UDim.new(0, 12)
-		fp.Parent = fb
+		local fl = Instance.new("UIListLayout")
+		fl.FillDirection = Enum.FillDirection.Horizontal
+		fl.VerticalAlignment = Enum.VerticalAlignment.Center
+		fl.Padding = UDim.new(0, 5)
+		fl.Parent = fb
 
-		filterBtns[spec.id] = fb
+		if spec.showDot then
+			local dot = Instance.new("Frame")
+			dot.Size = UDim2.fromOffset(7, 7)
+			dot.BackgroundColor3 = if spec.id == "campus" then Color3.fromRGB(122, 250, 152) else getCityBorderColor(spec.id)
+			dot.BorderSizePixel = 0
+			dot.ZIndex = 36
+			dot.Parent = fb
+			createCorner(dot, 99)
+		end
+
+		local lbl = Instance.new("TextLabel")
+		lbl.AutomaticSize = Enum.AutomaticSize.X
+		lbl.Size = UDim2.fromOffset(0, 20)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 11
+		lbl.TextColor3 = Color3.fromRGB(168, 188, 212)
+		lbl.Text = spec.label
+		lbl.ZIndex = 36
+		lbl.Parent = fb
+
+		filterBtns[spec.id] = { btn = fb, lbl = lbl }
 		fb.MouseButton1Click:Connect(function()
 			applyCityFilter(spec.id)
 		end)
@@ -1043,8 +1694,7 @@ function CityMapModal.Init(
 	rebuildResultsList()
 	searchBox:GetPropertyChangedSignal("Text"):Connect(rebuildResultsList)
 
-	-- Construção assíncrona das camadas vetoriais para nunca travar a abertura do jogo
-	local function addSegment(parent: Frame, x1: number, z1: number, x2: number, z2: number, color: Color3, thicknessPx: number, zIndex: number, transparency: number?)
+	local function addSegment(parent: GuiObject, x1: number, z1: number, x2: number, z2: number, color: Color3, thicknessPx: number, zIndex: number, transparency: number?)
 		local u1, v1 = worldToNorm(x1, z1)
 		local u2, v2 = worldToNorm(x2, z2)
 		local du = u2 - u1
@@ -1065,94 +1715,47 @@ function CityMapModal.Init(
 		line.Parent = parent
 	end
 
+	-- Construção assíncrona das camadas interativas e vetoriais
 	task.spawn(function()
+		onBasemapAssetReady()
+
 		local created = 0
 		local function yieldIfNeeded()
 			created += 1
-			if created % 280 == 0 then
+			if created % 320 == 0 then
 				task.wait()
 			end
 		end
 
-		-- 1. Massa territorial das 3 cidades (run-length tiles)
-		local tileNorm = world.tileSizeM / world.spanM
-		for _, cInfo in ipairs(CityMapData.Cities) do
-			local runs = cInfo.tileRuns
-			for i = 1, #runs, 4 do
-				local txStart = runs[i]
-				local tz = runs[i + 1]
-				local runLen = runs[i + 2]
-				local tier = runs[i + 3]
-
-				local u0 = (txStart * world.tileSizeM - world.originXM) / world.spanM
-				local v0 = (tz * world.tileSizeM - world.originZM) / world.spanM
-				local block = Instance.new("Frame")
-				block.Position = UDim2.fromScale(u0, v0)
-				block.Size = UDim2.fromScale(runLen * tileNorm + 0.0005, tileNorm + 0.0005)
-				block.BackgroundColor3 = if tier >= 2 then cInfo.urbanColor else cInfo.landColor
-				block.BackgroundTransparency = if tier == 3 then 0.08 elseif tier == 2 then 0.2 else 0.42
-				block.BorderSizePixel = 0
-				block.ZIndex = 34
-				block.Parent = landLayer
-				yieldIfNeeded()
+		-- 1. Selo do Câmpus IFSul + Edificações internas para alto zoom
+		local bSegs = CityMapData.Campus.buildingSegs
+		if bSegs then
+			for i = 1, #bSegs, 4 do
+				addSegment(campusDetailLayer, bSegs[i], bSegs[i + 1], bSegs[i + 2], bSegs[i + 3], Color3.fromRGB(224, 240, 228), 1.5, 41, 0.1)
 			end
 		end
-		landLayer.Parent = mapWorldCanvas
-		task.wait()
-
-		-- 2. Malha viária por hierarquia
-		local function populateRoadLayer(layer: Frame, segs: { number }, color: Color3, thicknessPx: number, zIndex: number, transp: number)
-			for i = 1, #segs, 4 do
-				addSegment(layer, segs[i], segs[i + 1], segs[i + 2], segs[i + 3], color, thicknessPx, zIndex, transp)
-				yieldIfNeeded()
-			end
-			layer.Parent = mapWorldCanvas
-		end
-
-		populateRoadLayer(tertiaryLayer, CityMapData.Roads.tertiary, Color3.fromRGB(78, 97, 118), 1, 35, 0.35)
-		task.wait()
-		populateRoadLayer(secondaryLayer, CityMapData.Roads.secondary, Color3.fromRGB(134, 158, 184), 1, 36, 0.2)
-		task.wait()
-		populateRoadLayer(primaryLayer, CityMapData.Roads.primary, Color3.fromRGB(232, 212, 134), 2, 37, 0.08)
-		task.wait()
-		populateRoadLayer(highwayLayer, CityMapData.Roads.highways, Color3.fromRGB(246, 166, 44), 3, 38, 0.02)
-		task.wait()
-
-		-- 3. Contornos municipais IBGE
-		for _, cInfo in ipairs(CityMapData.Cities) do
-			local bsegs = cInfo.boundarySegs
-			for i = 1, #bsegs, 4 do
-				addSegment(borderLayer, bsegs[i], bsegs[i + 1], bsegs[i + 2], bsegs[i + 3], cInfo.borderColor, 2, 39, 0.2)
-				yieldIfNeeded()
-			end
-		end
-		borderLayer.Parent = mapWorldCanvas
-		task.wait()
-
-		-- 4. Perímetro e destaque do Câmpus IFSul
 		local pSegs = CityMapData.Campus.perimeterSegs
 		for i = 1, #pSegs, 4 do
-			addSegment(campusLayer, pSegs[i], pSegs[i + 1], pSegs[i + 2], pSegs[i + 3], Color3.fromRGB(92, 245, 128), 3, 40, 0)
+			addSegment(campusDetailLayer, pSegs[i], pSegs[i + 1], pSegs[i + 2], pSegs[i + 3], Color3.fromRGB(98, 248, 134), 2.5, 41, 0)
 		end
-		local cu, cv = worldToNorm(CityMapData.Campus.centerM.x, CityMapData.Campus.centerM.z)
+
 		local campusBadge = Instance.new("TextButton")
-		campusBadge.AnchorPoint = Vector2.new(0.5, 0.5)
-		campusBadge.Position = UDim2.fromScale(cu, cv)
+		campusBadge.Name = "CampusBadge"
+		campusBadge.AnchorPoint = Vector2.new(0.5, 0)
+		campusBadge.Position = UDim2.new(campusCu, 0, campusCv, 10)
 		campusBadge.AutomaticSize = Enum.AutomaticSize.X
-		campusBadge.Size = UDim2.fromOffset(0, 22)
-		campusBadge.BackgroundColor3 = Config.Colors.IFSulGreen
+		campusBadge.Size = UDim2.fromOffset(0, 20)
+		campusBadge.BackgroundColor3 = Color3.fromRGB(22, 122, 52)
 		campusBadge.Font = Enum.Font.GothamBlack
-		campusBadge.TextSize = 11
+		campusBadge.TextSize = 10
 		campusBadge.TextColor3 = Color3.new(1, 1, 1)
-		campusBadge.Text = "IFSul Câmpus"
-		campusBadge.ZIndex = 42
+		campusBadge.Text = "★ IFSul"
+		campusBadge.ZIndex = 44
 		campusBadge.Parent = campusLayer
 		createCorner(campusBadge, 99)
-		createStroke(campusBadge, Color3.new(1, 1, 1), 1.5, 0.1)
-		local cbPad = Instance.new("UIPadding")
-		cbPad.PaddingLeft = UDim.new(0, 8)
-		cbPad.PaddingRight = UDim.new(0, 8)
-		cbPad.Parent = campusBadge
+		createStroke(campusBadge, Color3.fromRGB(154, 255, 178), 1.3, 0.1)
+		createPadding(campusBadge, 8, 8, 0, 0)
+		campusBadgeBtn = campusBadge
 
 		campusBadge.MouseButton1Click:Connect(function()
 			setSelectedTarget({
@@ -1168,52 +1771,147 @@ function CityMapModal.Init(
 		end)
 		campusLayer.Parent = mapWorldCanvas
 
-		-- 5. Rótulos das 3 cidades
+		-- 2. Rótulos cartográficos das 3 cidades com acentuação maiúscula correta e halo escuro
 		for _, cInfo in ipairs(CityMapData.Cities) do
-			local lx, lz = cInfo.centerM.x, cInfo.centerM.z
-			if cInfo.id == "sapucaia" then
-				lx, lz = 2300, 2350
-			end
+			local lx, lz = cInfo.labelM.x, cInfo.labelM.z
 			local lu, lv = worldToNorm(lx, lz)
-			local lbl = Instance.new("TextLabel")
-			lbl.AnchorPoint = Vector2.new(0.5, 0.5)
-			lbl.Position = UDim2.fromScale(lu, lv)
-			lbl.AutomaticSize = Enum.AutomaticSize.XY
-			lbl.Size = UDim2.fromOffset(0, 22)
-			lbl.BackgroundColor3 = Color3.fromRGB(12, 18, 26)
-			lbl.BackgroundTransparency = 0.2
-			lbl.Font = Enum.Font.GothamBlack
-			lbl.TextSize = 12
-			lbl.TextColor3 = cInfo.borderColor
-			lbl.Text = string.upper(cInfo.name)
-			lbl.ZIndex = 41
-			lbl.Parent = labelsLayer
-			createCorner(lbl, 6)
-			createStroke(lbl, cInfo.borderColor, 1.1, 0.35)
-			local lPad = Instance.new("UIPadding")
-			lPad.PaddingLeft = UDim.new(0, 8)
-			lPad.PaddingRight = UDim.new(0, 8)
-			lPad.PaddingTop = UDim.new(0, 2)
-			lPad.PaddingBottom = UDim.new(0, 2)
-			lPad.Parent = lbl
+
+			local wrap = Instance.new("Frame")
+			wrap.Name = "CityLabel_" .. cInfo.id
+			wrap.AnchorPoint = Vector2.new(0.5, 0.5)
+			wrap.Position = UDim2.fromScale(lu, lv)
+			wrap.Size = UDim2.fromOffset(136, 30)
+			wrap.BackgroundTransparency = 1
+			wrap.ZIndex = 43
+			wrap.Parent = labelsLayer
+
+			local mainTxt = Instance.new("TextLabel")
+			mainTxt.Size = UDim2.new(1, 0, 0, 17)
+			mainTxt.BackgroundTransparency = 1
+			mainTxt.Font = Enum.Font.GothamBlack
+			mainTxt.TextSize = 12
+			mainTxt.TextColor3 = cInfo.borderColor
+			mainTxt.Text = utf8UpperPt(cInfo.name)
+			mainTxt.ZIndex = 43
+			mainTxt.Parent = wrap
+
+			local halo = Instance.new("UIStroke")
+			halo.Color = Color3.fromRGB(7, 11, 18)
+			halo.Thickness = 2.6
+			halo.Transparency = 0.04
+			halo.Parent = mainTxt
+
+			local subTxt = Instance.new("TextLabel")
+			subTxt.Position = UDim2.fromOffset(0, 16)
+			subTxt.Size = UDim2.new(1, 0, 0, 12)
+			subTxt.BackgroundTransparency = 1
+			subTxt.Font = Enum.Font.GothamBold
+			subTxt.TextSize = 9
+			subTxt.TextColor3 = Color3.fromRGB(178, 198, 220)
+			subTxt.TextTransparency = 0.18
+			subTxt.Text = string.format("%.0f km²", cInfo.areaKm2)
+			subTxt.ZIndex = 43
+			subTxt.Parent = wrap
+
+			local subHalo = Instance.new("UIStroke")
+			subHalo.Color = Color3.fromRGB(7, 11, 18)
+			subHalo.Thickness = 2.0
+			subHalo.Transparency = 0.08
+			subHalo.Parent = subTxt
+
+			table.insert(cityLabelAnchors, {
+				u = lu,
+				v = lv,
+				halfW = 60,
+				halfH = 16,
+				gui = wrap,
+			})
 		end
 		labelsLayer.Parent = mapWorldCanvas
 
-		-- 6. Pins clicáveis para os marcos viários das 3 cidades
-		for _, lm in ipairs(CityMapData.Landmarks) do
+		-- 3. Escudos rodoviários (BR-116, RS-240, ERS-118)
+		if CityMapData.Shields then
+			for idx, sh in ipairs(CityMapData.Shields) do
+				local su, sv = worldToNorm(sh.x, sh.z)
+				local badge = Instance.new("TextLabel")
+				badge.Name = "Shield_" .. tostring(idx)
+				badge.AnchorPoint = Vector2.new(0.5, 0.5)
+				badge.Position = UDim2.fromScale(su, sv)
+				badge.AutomaticSize = Enum.AutomaticSize.X
+				badge.Size = UDim2.fromOffset(0, 17)
+				local isFed = (sh.kind == "federal")
+				badge.BackgroundColor3 = if isFed then Color3.fromRGB(46, 30, 12) else Color3.fromRGB(22, 32, 44)
+				badge.BackgroundTransparency = 0.06
+				badge.Font = Enum.Font.GothamBlack
+				badge.TextSize = 9
+				badge.TextColor3 = if isFed then Color3.fromRGB(255, 196, 92) else Color3.fromRGB(226, 236, 248)
+				badge.Text = sh.code
+				badge.ZIndex = 42
+				badge.Parent = shieldsLayer
+				createCorner(badge, 5)
+				createStroke(
+					badge,
+					if isFed then Color3.fromRGB(246, 156, 44) else Color3.fromRGB(142, 168, 198),
+					1.1,
+					0.15
+				)
+				createPadding(badge, 5, 5, 0, 0)
+
+				table.insert(shieldAnchors, {
+					u = su,
+					v = sv,
+					halfW = 24,
+					halfH = 11,
+					gui = badge,
+				})
+			end
+		end
+		shieldsLayer.Parent = mapWorldCanvas
+
+		-- 4. Pins interativos com anel externo, miolo brilhante, tooltip e declutter automático
+		for idx, lm in ipairs(CityMapData.Landmarks) do
 			if lm.id ~= "campus_portaria" then
 				local pu, pv = worldToNorm(lm.x, lm.z)
+				local isCampusSub = (lm.id == "campus_auditorio" or lm.id == "campus_biblioteca" or lm.id == "campus_esportes")
+				local pCol = if isCampusSub then Color3.fromRGB(82, 236, 118) else getCityBorderColor(lm.city)
+
 				local pin = Instance.new("TextButton")
 				pin.Name = "Pin_" .. lm.id
 				pin.AnchorPoint = Vector2.new(0.5, 0.5)
 				pin.Position = UDim2.fromScale(pu, pv)
-				pin.Size = UDim2.fromOffset(12, 12)
-				pin.BackgroundColor3 = getCityColor(lm.city)
+				pin.Size = UDim2.fromOffset(13, 13)
+				pin.BackgroundColor3 = Color3.fromRGB(12, 18, 28)
 				pin.Text = ""
-				pin.ZIndex = 42
+				pin.ZIndex = 44
 				pin.Parent = pinsLayer
 				createCorner(pin, 99)
-				createStroke(pin, Color3.new(1, 1, 1), 1.5, 0.1)
+				local pinStroke = createStroke(pin, pCol, 2.0, 0.05)
+
+				local core = Instance.new("Frame")
+				core.AnchorPoint = Vector2.new(0.5, 0.5)
+				core.Position = UDim2.fromScale(0.5, 0.5)
+				core.Size = UDim2.fromOffset(5, 5)
+				core.BackgroundColor3 = pCol
+				core.BorderSizePixel = 0
+				core.ZIndex = 45
+				core.Parent = pin
+				createCorner(core, 99)
+
+				pin.MouseEnter:Connect(function()
+					pin.Size = UDim2.fromOffset(17, 17)
+					pinStroke.Color = Color3.new(1, 1, 1)
+					hoverTooltip.Text = lm.title
+					local vpPos = mapViewport.AbsolutePosition
+					local pPos = pin.AbsolutePosition + pin.AbsoluteSize * 0.5
+					hoverTooltip.Position = UDim2.fromOffset(math.round(pPos.X - vpPos.X), math.round(pPos.Y - vpPos.Y - 12))
+					hoverTooltip.Visible = true
+				end)
+
+				pin.MouseLeave:Connect(function()
+					pin.Size = UDim2.fromOffset(13, 13)
+					pinStroke.Color = pCol
+					hoverTooltip.Visible = false
+				end)
 
 				pin.MouseButton1Click:Connect(function()
 					local tKey: string? = nil
@@ -1234,12 +1932,75 @@ function CityMapModal.Init(
 						targetKey = tKey,
 					})
 				end)
+
+				table.insert(pinRecords, {
+					id = lm.id,
+					title = lm.title,
+					city = lm.city,
+					u = pu,
+					v = pv,
+					isCampusSub = isCampusSub,
+					priority = idx,
+					button = pin,
+				})
 			end
 		end
 		pinsLayer.Parent = mapWorldCanvas
+		updateCanvasTransform()
+		task.wait()
+
+		-- 5. Fallback de polígonos por scanlines (usado somente se o asset não tiver carregado ainda)
+		if not basemapReady then
+			local bandH = (135 / world.spanM)
+			for _, cInfo in ipairs(CityMapData.Cities) do
+				local sl = cInfo.scanlines
+				for i = 1, #sl, 3 do
+					local zM = sl[i]
+					local x0 = sl[i + 1]
+					local x1 = sl[i + 2]
+					local u0, v0 = worldToNorm(x0, zM - 67)
+					local u1, _ = worldToNorm(x1, zM)
+					local strip = Instance.new("Frame")
+					strip.Position = UDim2.fromScale(u0, v0)
+					strip.Size = UDim2.fromScale(math.max(0.0005, u1 - u0), bandH)
+					strip.BackgroundColor3 = cInfo.urbanColor
+					strip.BackgroundTransparency = 0.22
+					strip.BorderSizePixel = 0
+					strip.ZIndex = 34
+					strip.Parent = landLayer
+					yieldIfNeeded()
+				end
+			end
+			landLayer.Parent = mapWorldCanvas
+		end
+
+		-- 6. Camadas vetoriais complementares para zoom elevado
+		local function populateRoadLayer(layer: Frame, segs: { number }, color: Color3, thicknessPx: number, zIndex: number, transp: number)
+			for i = 1, #segs, 4 do
+				addSegment(layer, segs[i], segs[i + 1], segs[i + 2], segs[i + 3], color, thicknessPx, zIndex, transp)
+				yieldIfNeeded()
+			end
+			layer.Parent = mapWorldCanvas
+		end
+
+		populateRoadLayer(highwayLayer, CityMapData.Roads.highways, Color3.fromRGB(248, 158, 42), 3, 39, 0.04)
+		populateRoadLayer(primaryLayer, CityMapData.Roads.primary, Color3.fromRGB(242, 214, 126), 2, 38, 0.08)
+		populateRoadLayer(secondaryLayer, CityMapData.Roads.secondary, Color3.fromRGB(148, 178, 210), 1.5, 37, 0.18)
+		populateRoadLayer(tertiaryLayer, CityMapData.Roads.tertiary, Color3.fromRGB(92, 116, 142), 1, 36, 0.3)
+
+		for _, cInfo in ipairs(CityMapData.Cities) do
+			local bsegs = cInfo.boundarySegs
+			for i = 1, #bsegs, 4 do
+				addSegment(borderLayer, bsegs[i], bsegs[i + 1], bsegs[i + 2], bsegs[i + 3], cInfo.borderColor, 2, 40, 0.15)
+				yieldIfNeeded()
+			end
+		end
+		borderLayer.Parent = mapWorldCanvas
+		onBasemapAssetReady()
+		updateCanvasTransform()
 	end)
 
-	-- Encontra a rua/marco mais próximo de um clique livre no mapa
+	-- Identifica rua ou ponto clicado livremente no mapa
 	local function describeClickedPoint(xM: number, zM: number): (string, string, string, boolean, number, number)
 		local bestCity = "sapucaia"
 		local bestCityDist = math.huge
@@ -1275,14 +2036,14 @@ function CityMapModal.Init(
 			bestCity = bestStreet.city
 		end
 		return string.format("Ponto (%d m, %d m)", math.round(xM), math.round(zM)),
-			getCityName(bestCity) .. " • Clique livre",
+			getCityName(bestCity) .. " • Clique livre no mapa",
 			bestCity,
 			true,
 			xM,
 			zM
 	end
 
-	-- Interação de Pan, Zoom e Clique / Duplo Clique no MapViewport
+	-- Pan, Zoom centrado no cursor e Clique / Duplo Clique
 	local isDragging = false
 	local dragStartScreen = Vector2.zero
 	local dragLastScreen = Vector2.zero
@@ -1292,8 +2053,7 @@ function CityMapModal.Init(
 	local function screenPosToMeters(screenX: number, screenY: number): (number, number)
 		local vpPos = mapViewport.AbsolutePosition
 		local vpSize = mapViewport.AbsoluteSize
-		local baseSide = getBaseSide()
-		local side = baseSide * zoom
+		local side = getBaseSide() * zoom
 		local left = vpSize.X * 0.5 - centerU * side
 		local top = vpSize.Y * 0.5 - centerV * side
 		local relX = screenX - vpPos.X
@@ -1426,10 +2186,13 @@ function CityMapModal.Init(
 		end
 	end)
 
-	-- Atualiza pino "Você" e distância quando o mapa está aberto
+	local hasOpenedOnce = false
 	local renderConn = RunService.RenderStepped:Connect(function()
 		if not backdrop.Visible then
 			return
+		end
+		if not basemapReady and basemapImg.IsLoaded then
+			onBasemapAssetReady()
 		end
 		local px, pz = getPlayerMeters()
 		if px and pz then
@@ -1447,8 +2210,11 @@ function CityMapModal.Init(
 		end
 		backdrop.Visible = visible
 		if visible then
+			onBasemapAssetReady()
+			rebuildResultsList()
 			task.defer(function()
-				if activeCityFilter == "all" and zoom <= 1.05 then
+				if not hasOpenedOnce then
+					hasOpenedOnce = true
 					focusBoxMeters(world.minXM, world.minZM, world.maxXM, world.maxZM, 3.0)
 				else
 					updateCanvasTransform()

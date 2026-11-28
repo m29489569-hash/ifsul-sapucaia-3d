@@ -207,7 +207,7 @@ def test_sync_city_map_data_generates_valid_luau_module(tmp_path):
     stats = generate_city_map_data(out_file)
     assert out_file.exists()
     content = out_file.read_text(encoding="utf-8")
-    assert stats["bytes"] < 200_000
+    assert stats["bytes"] < 210_000
     assert stats["landmarks"] >= 20
     assert stats["streets"] >= 300
     assert stats["highways_segs"] >= 200
@@ -215,5 +215,7 @@ def test_sync_city_map_data_generates_valid_luau_module(tmp_path):
     assert 'id = "sao_leopoldo"' in content
     assert 'id = "portao"' in content
     assert "CityMapData.World" in content
+    assert "CityMapData.Basemap" in content
+    assert "rbxassetid://" in content
     assert "CityMapData.Roads" in content
     assert "return CityMapData" in content
