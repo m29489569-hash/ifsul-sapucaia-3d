@@ -3,6 +3,7 @@
 -- Exibe contador de moedas, Buscador de Salas/POIs [G],
 -- alternância Dia/Noite local [N] e Sprint (Shift no PC / botão padrão no celular).
 
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -448,12 +449,27 @@ local function bindCampusLights(lightsFolder: Instance)
 	end)
 end
 
+local function applyCityStreetLights(night: boolean)
+	for _, inst in ipairs(CollectionService:GetTagged("CityStreetLight")) do
+		if inst:IsA("Light") then
+			inst.Enabled = night
+		end
+	end
+end
+
+CollectionService:GetInstanceAddedSignal("CityStreetLight"):Connect(function(inst: Instance)
+	if inst:IsA("Light") then
+		inst.Enabled = isNight
+	end
+end)
+
 local function ensureLightsBinding()
 	local campus = Workspace:FindFirstChild("IFSul_Campus")
 	local lightsFolder = if campus then campus:FindFirstChild("Lights") else nil
 	if lightsFolder then
 		bindCampusLights(lightsFolder)
 	end
+	applyCityStreetLights(isNight)
 end
 
 local function applyLocalLighting(night: boolean)

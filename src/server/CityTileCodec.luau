@@ -1,16 +1,26 @@
 --!strict
 -- Decodificador do formato binario IFC2 (SoA + Zstd + Base64) por tile de 500m.
--- Inclui pool de Parts/WedgeParts reutilizáveis e orçamento de tempo por frame.
+-- Inclui pool de Parts/WedgeParts/Models prontos do Roblox e orçamento de tempo por frame.
 
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local CityStyle = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("CityStyle"))
 
 local CityTileCodec = {}
 
+local PART_BLOCK = 1
 local PART_CYLINDER = 2
 local PART_WEDGE = 5
+
+local MAT_GRASS = 3
+local MAT_METAL = 6
+local MAT_WOOD = 8
+local MAT_NEON = 9
+
+local CAT_GROUND = 1
+local CAT_ROADS = 2
 
 local FLAG_COLLIDE = 1
 local FLAG_SHADOW = 2
@@ -20,16 +30,88 @@ local ROT_CYLINDER = CFrame.Angles(0, 0, math.pi * 0.5)
 local TWO_PI = math.pi * 2
 local TIME_CHECK_EVERY = 32
 
+local STREET_TREE_SCALES = {
+	{ tag = "s1", factor = 0.92 },
+	{ tag = "s2", factor = 1.04 },
+}
+local PARK_TREE_SCALES = {
+	{ tag = "p1", factor = 0.85 },
+	{ tag = "p2", factor = 1.00 },
+	{ tag = "p3", factor = 1.18 },
+}
+
 export type YieldBudget = {
 	count: number,
 	frameStart: number?,
 	maxMs: number?,
 }
 
+-- ===================== Catálogo de modelos prontos =====================
+
+type AssetCatalog = {
+	loaded: boolean,
+	primaryLamp: Model?,
+	streetlights: { Model },
+	streetTrees: { Model },
+	parkTrees: { Model },
+}
+
+local catalog: AssetCatalog = {
+	loaded = false,
+	primaryLamp = nil,
+	streetlights = {},
+	streetTrees = {},
+	parkTrees = {},
+}
+
+local function loadSortedModels(folder: Instance?): { Model }
+	local list: { Model } = {}
+	if not folder then
+		return list
+	end
+	for _, child in ipairs(folder:GetChildren()) do
+		if child:IsA("Model") then
+			table.insert(list, child)
+		end
+	end
+	table.sort(list, function(a: Model, b: Model): boolean
+		return a.Name < b.Name
+	end)
+	return list
+end
+
+local function ensureAssetCatalog()
+	if catalog.loaded then
+		return
+	end
+	catalog.loaded = true
+
+	local root = ServerStorage:FindFirstChild("IFSul_CityAssets")
+	if not root then
+		return
+	end
+
+	catalog.streetlights = loadSortedModels(root:FindFirstChild("Streetlights"))
+	for _, m in ipairs(catalog.streetlights) do
+		if m.Name == "Streetlight_Curved" then
+			catalog.primaryLamp = m
+			break
+		end
+	end
+	if not catalog.primaryLamp and #catalog.streetlights > 0 then
+		catalog.primaryLamp = catalog.streetlights[1]
+	end
+
+	catalog.streetTrees = loadSortedModels(root:FindFirstChild("StreetTrees"))
+	catalog.parkTrees = loadSortedModels(root:FindFirstChild("ParkTrees"))
+end
+
 -- ===================== Pool de instâncias =====================
 
 local partPool: { Part } = {}
 local wedgePool: { WedgePart } = {}
+local propPool: { [string]: { Model } } = {}
+local propPoolCount = 0
 local poolStats = { created = 0, reused = 0, released = 0, discarded = 0 }
 
 local function newPart(): Part
@@ -72,9 +154,31 @@ local function acquireWedge(): WedgePart
 	return newWedge()
 end
 
+local function acquireProp(template: Model, scaleFactor: number, scaleTag: string): Model
+	local poolKey = template.Name .. "@" .. scaleTag
+	local bucket = propPool[poolKey]
+	if bucket and #bucket > 0 then
+		local m = bucket[#bucket]
+		bucket[#bucket] = nil
+		propPoolCount -= 1
+		poolStats.reused += 1
+		return m
+	end
+
+	local m = template:Clone()
+	if math.abs(scaleFactor - 1) > 0.01 then
+		m:ScaleTo(m:GetScale() * scaleFactor)
+	end
+	m:SetAttribute("IFSulPropPoolKey", poolKey)
+	poolStats.created += 1
+	return m
+end
+
 local function resetPooled(part: BasePart)
 	part.Parent = nil
-	part:ClearAllChildren() -- remove SpecialMesh de copas de árvores
+	if #part:GetChildren() > 0 then
+		part:ClearAllChildren()
+	end
 	part.Reflectance = 0
 	part.Transparency = 0
 	part.CanCollide = true
@@ -85,6 +189,17 @@ local function resetPooled(part: BasePart)
 	if part:IsA("Part") then
 		part.Shape = Enum.PartType.Block
 	end
+end
+
+-- Hash determinístico rápido por coordenada em décimos de stud (evita flicker ao recarregar tile).
+local function hashCoord(px: number, pz: number): number
+	local ix = math.abs(math.round(px * 10))
+	local iz = math.abs(math.round(pz * 10))
+	local h = bit32.bxor(ix * 2654435761, iz * 2246822519)
+	h = bit32.bxor(h, bit32.rshift(h, 16))
+	h = bit32.band(h, 0xFFFF) * 374761393 + bit32.rshift(h, 16) * 668265263
+	h = bit32.bxor(h, bit32.rshift(h, 13))
+	return bit32.band(h, 0x7FFFFFFF)
 end
 
 -- ===================== Orçamento por frame =====================
@@ -105,9 +220,9 @@ local function yieldFrame(counter: YieldBudget)
 	counter.frameStart = os.clock()
 end
 
-local function flushBucketToFolder(bucket: { BasePart }, targetFolder: Folder)
-	for _, part in ipairs(bucket) do
-		part.Parent = targetFolder
+local function flushBucketToFolder(bucket: { Instance }, targetFolder: Folder)
+	for _, inst in ipairs(bucket) do
+		inst.Parent = targetFolder
 	end
 	table.clear(bucket)
 end
@@ -116,6 +231,7 @@ function CityTileCodec.GetPoolStats(): { [string]: number }
 	return {
 		parts = #partPool,
 		wedges = #wedgePool,
+		props = propPoolCount,
 		created = poolStats.created,
 		reused = poolStats.reused,
 		released = poolStats.released,
@@ -123,7 +239,7 @@ function CityTileCodec.GetPoolStats(): { [string]: number }
 	}
 end
 
--- Devolve as parts de um tile ao pool (até o limite) e destrói o Model vazio.
+-- Devolve as parts e modelos prontos de um tile ao pool (até o limite) e destrói o Model vazio.
 function CityTileCodec.ReleaseModel(model: Model, budget: YieldBudget?)
 	local counter: YieldBudget = budget or { count = 0 }
 	counter.frameStart = os.clock()
@@ -133,30 +249,51 @@ function CityTileCodec.ReleaseModel(model: Model, budget: YieldBudget?)
 
 	local maxParts = CityStyle.PoolMaxParts
 	local maxWedges = CityStyle.PoolMaxWedges
-	local descendants = model:GetDescendants()
-	for i, inst in ipairs(descendants) do
-		local cls = inst.ClassName
-		if cls == "Part" then
-			if #partPool < maxParts then
-				local p = inst :: Part
-				resetPooled(p)
-				table.insert(partPool, p)
-				poolStats.released += 1
-			else
-				poolStats.discarded += 1
+	local maxProps = CityStyle.PoolMaxProps
+	local processed = 0
+
+	for _, folder in ipairs(model:GetChildren()) do
+		local children = folder:GetChildren()
+		for _, inst in ipairs(children) do
+			local cls = inst.ClassName
+			if cls == "Model" then
+				local poolKey = inst:GetAttribute("IFSulPropPoolKey")
+				if typeof(poolKey) == "string" and propPoolCount < maxProps then
+					inst.Parent = nil
+					local bucket = propPool[poolKey]
+					if not bucket then
+						bucket = {}
+						propPool[poolKey] = bucket
+					end
+					table.insert(bucket, inst :: Model)
+					propPoolCount += 1
+					poolStats.released += 1
+				else
+					poolStats.discarded += 1
+				end
+			elseif cls == "Part" then
+				if #partPool < maxParts then
+					local p = inst :: Part
+					resetPooled(p)
+					table.insert(partPool, p)
+					poolStats.released += 1
+				else
+					poolStats.discarded += 1
+				end
+			elseif cls == "WedgePart" then
+				if #wedgePool < maxWedges then
+					local w = inst :: WedgePart
+					resetPooled(w)
+					table.insert(wedgePool, w)
+					poolStats.released += 1
+				else
+					poolStats.discarded += 1
+				end
 			end
-		elseif cls == "WedgePart" then
-			if #wedgePool < maxWedges then
-				local w = inst :: WedgePart
-				resetPooled(w)
-				table.insert(wedgePool, w)
-				poolStats.released += 1
-			else
-				poolStats.discarded += 1
+			processed += 1
+			if processed % 256 == 0 and frameBudgetExceeded(counter) then
+				yieldFrame(counter)
 			end
-		end
-		if i % 256 == 0 and frameBudgetExceeded(counter) then
-			yieldFrame(counter)
 		end
 	end
 
@@ -171,6 +308,8 @@ function CityTileCodec.DecodeAndBuildTile(
 	b64Payload: string,
 	budget: YieldBudget?
 ): (Model, number)
+	ensureAssetCatalog()
+
 	local existing = cityFolder:FindFirstChild(tileKey)
 	if existing and existing:IsA("Model") then
 		CityTileCodec.ReleaseModel(existing, budget)
@@ -224,7 +363,7 @@ function CityTileCodec.DecodeAndBuildTile(
 	local counter: YieldBudget = budget or { count = 0 }
 	counter.frameStart = os.clock()
 	local batchLimit = CityStyle.TileBatchYieldSize
-	local pendingByCat: { [number]: { BasePart } } = {
+	local pendingByCat: { [number]: { Instance } } = {
 		[1] = {},
 		[2] = {},
 		[3] = {},
@@ -232,8 +371,14 @@ function CityTileCodec.DecodeAndBuildTile(
 	}
 
 	local materials = CityStyle.Materials
+	local primaryLamp = catalog.primaryLamp
+	local streetTrees = catalog.streetTrees
+	local parkTrees = catalog.parkTrees
+	local hasStreetTrees = #streetTrees > 0
+	local hasParkTrees = #parkTrees > 0
 
-	for i = 0, n - 1 do
+	local i = 0
+	while i < n do
 		local pType = buffer.readu8(buf, tOff + i)
 		local matId = buffer.readu8(buf, mOff + i)
 		local catId = buffer.readu8(buf, cOff + i)
@@ -251,7 +396,94 @@ function CityTileCodec.DecodeAndBuildTile(
 		local sz = buffer.readu16(buf, szOff + o2) / 20
 		local yaw = (buffer.readu16(buf, yawOff + o2) / 65536) * TWO_PI
 
-		local isGroundGrass = catId == 1 and matId == 3
+		-- 1) Par de poste (cilindro metálico + luminária neon) -> modelo pronto do Roblox
+		if primaryLamp and catId == CAT_ROADS and matId == MAT_METAL and pType == PART_CYLINDER and (i + 1) < n then
+			local j = i + 1
+			local pType2 = buffer.readu8(buf, tOff + j)
+			local matId2 = buffer.readu8(buf, mOff + j)
+			local catId2 = buffer.readu8(buf, cOff + j)
+			local cr2 = buffer.readu8(buf, rOff + j)
+			local cg2 = buffer.readu8(buf, gOff + j)
+			local cb2 = buffer.readu8(buf, bOff + j)
+			if catId2 == CAT_ROADS and matId2 == MAT_NEON and pType2 == PART_BLOCK and cr2 == 255 and cg2 == 235 and cb2 == 190 then
+				local j2 = j * 2
+				local px2 = ox + buffer.readi16(buf, pxOff + j2) / 20
+				local pz2 = oz + buffer.readi16(buf, pzOff + j2) / 20
+				local yaw2 = (buffer.readu16(buf, yawOff + j2) / 65536) * TWO_PI
+
+				local baseY = math.max(0, py - sy * 0.5)
+				local dx = px2 - px
+				local dz = pz2 - pz
+				local lampCF: CFrame
+				if dx * dx + dz * dz > 1e-4 then
+					lampCF = CFrame.lookAt(Vector3.new(px, baseY, pz), Vector3.new(px2, baseY, pz2))
+				else
+					lampCF = CFrame.new(px, baseY, pz) * CFrame.Angles(0, yaw2, 0)
+				end
+
+				local lamp = acquireProp(primaryLamp, 1.0, "std")
+				lamp:PivotTo(lampCF)
+				table.insert(pendingByCat[CAT_ROADS], lamp)
+
+				counter.count += 1
+				i += 2
+				if counter.count >= batchLimit or (counter.count % TIME_CHECK_EVERY == 0 and frameBudgetExceeded(counter)) then
+					for cid, bkt in pairs(pendingByCat) do
+						if #bkt > 0 then
+							flushBucketToFolder(bkt, catFolders[cid] or catFolders[4])
+						end
+					end
+					yieldFrame(counter)
+				end
+				continue
+			end
+		end
+
+		-- 2) Par de árvore (tronco madeira + copa grama) -> modelo pronto do Roblox
+		if (hasStreetTrees or hasParkTrees) and catId == CAT_GROUND and matId == MAT_WOOD and pType == PART_CYLINDER and (i + 1) < n then
+			local j = i + 1
+			local matId2 = buffer.readu8(buf, mOff + j)
+			local catId2 = buffer.readu8(buf, cOff + j)
+			if catId2 == CAT_GROUND and matId2 == MAT_GRASS then
+				local j2 = j * 2
+				local px2 = ox + buffer.readi16(buf, pxOff + j2) / 20
+				local pz2 = oz + buffer.readi16(buf, pzOff + j2) / 20
+				if math.abs(px2 - px) < 0.5 and math.abs(pz2 - pz) < 0.5 then
+					local sx2 = buffer.readu16(buf, sxOff + j2) / 20
+					local isStreetTree = sx2 < 10.2
+					local poolList = if isStreetTree and hasStreetTrees
+						then streetTrees
+						elseif hasParkTrees then parkTrees
+						else streetTrees
+
+					local h = hashCoord(px, pz)
+					local tmpl = poolList[(h % #poolList) + 1]
+					local scaleChoices = if isStreetTree then STREET_TREE_SCALES else PARK_TREE_SCALES
+					local scaleChoice = scaleChoices[(bit32.rshift(h, 6) % #scaleChoices) + 1]
+					local treeYaw = ((bit32.rshift(h, 12) % 360) / 180) * math.pi
+					local baseY = math.max(0, py - sy * 0.5)
+
+					local tree = acquireProp(tmpl, scaleChoice.factor, scaleChoice.tag)
+					tree:PivotTo(CFrame.new(px, baseY, pz) * CFrame.Angles(0, treeYaw, 0))
+					table.insert(pendingByCat[CAT_GROUND], tree)
+
+					counter.count += 1
+					i += 2
+					if counter.count >= batchLimit or (counter.count % TIME_CHECK_EVERY == 0 and frameBudgetExceeded(counter)) then
+						for cid, bkt in pairs(pendingByCat) do
+							if #bkt > 0 then
+								flushBucketToFolder(bkt, catFolders[cid] or catFolders[4])
+							end
+						end
+						yieldFrame(counter)
+					end
+					continue
+				end
+			end
+		end
+
+		-- 3) Demais elementos (vias, calçadas, faixas, edifícios, gramado)
+		local isGroundGrass = catId == CAT_GROUND and matId == MAT_GRASS
 		local isTreeCanopy = isGroundGrass and sx < 40 and sz < 40 and pType ~= PART_WEDGE
 
 		local part: BasePart
@@ -298,6 +530,7 @@ function CityTileCodec.DecodeAndBuildTile(
 		local bucket = pendingByCat[catId] or pendingByCat[4]
 		table.insert(bucket, part)
 		counter.count += 1
+		i += 1
 
 		if
 			counter.count >= batchLimit

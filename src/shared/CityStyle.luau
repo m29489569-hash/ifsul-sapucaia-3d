@@ -27,6 +27,7 @@ CityStyle.TeleportDecodeMsPerFrame = 12
 -- Limites do pool de instâncias reutilizáveis (evita crescimento infinito de memória).
 CityStyle.PoolMaxParts = 8000
 CityStyle.PoolMaxWedges = 2000
+CityStyle.PoolMaxProps = 2500
 
 CityStyle.Materials = {
 	[1] = Enum.Material.SmoothPlastic,
