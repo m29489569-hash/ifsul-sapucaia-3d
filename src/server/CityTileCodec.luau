@@ -1,13 +1,14 @@
 --!strict
--- Decodificador do formato binario IFC2 (SoA + Zstd + Base64) por tile de 500m.
--- Inclui catálogo de modelos prontos do Roblox (árvores, postes, carros estacionados,
--- semáforos, pontos de ônibus, bancos/lixeiras e arbustos), pool de reutilização e orçamento por frame.
+-- Decodificador dos formatos binários IFC2 (legado) e IFC3 (SoA + grafo viário + metadados explícitos, Zstd + Base64)
+-- por tile de 500m. Inclui catálogo de modelos prontos do Roblox, pool de reutilização e orçamento por frame.
 
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
-local CityStyle = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("CityStyle"))
+local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
+local CityStyle = require(IFSulFolder:WaitForChild("CityStyle"))
+local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 
 local CityTileCodec = {}
 
@@ -36,14 +37,9 @@ local FLAG_DETAIL = 8
 local ROT_CYLINDER = CFrame.Angles(0, 0, math.pi * 0.5)
 local TWO_PI = math.pi * 2
 local TIME_CHECK_EVERY = 32
-
--- Orçamentos máximos por tile para os 5 novos elementos urbanos
-local MAX_PARKED_CARS_PER_TILE = 12
-local MAX_TRAFFIC_LIGHTS_PER_TILE = 6
-local MAX_BUS_STOPS_PER_TILE = 2
-local MAX_BENCHES_PER_TILE = 6
-local MAX_TRASH_BINS_PER_TILE = 8
-local MAX_BUSHES_PER_TILE = 40
+local HEADER_SIZE = 20
+local GRAPH_HEADER_SIZE = 16
+local PART_STRIDE_BYTES = 21
 
 local STREET_TREE_SCALES = {
 	{ tag = "s1", factor = 0.92 },
@@ -64,6 +60,8 @@ export type YieldBudget = {
 	frameStart: number?,
 	maxMs: number?,
 }
+
+export type TileRoadGraph = RoadGraph.TileRoadGraph
 
 type OBB2D = {
 	cx: number,
@@ -333,6 +331,37 @@ local function nearAnyPoint(px: number, pz: number, pts: { Point2D }, minDist: n
 	return false
 end
 
+local function pointToPolylineDistSq(px: number, pz: number, points: { Vector3 }): number
+	local count = #points
+	if count == 0 then
+		return math.huge
+	end
+	if count == 1 then
+		local dx = px - points[1].X
+		local dz = pz - points[1].Z
+		return dx * dx + dz * dz
+	end
+
+	local bestSq = math.huge
+	for i = 1, count - 1 do
+		local a = points[i]
+		local b = points[i + 1]
+		local abx = b.X - a.X
+		local abz = b.Z - a.Z
+		local lenSq = abx * abx + abz * abz
+		local t = if lenSq > 1e-6 then math.clamp(((px - a.X) * abx + (pz - a.Z) * abz) / lenSq, 0, 1) else 0
+		local cx = a.X + abx * t
+		local cz = a.Z + abz * t
+		local dx = px - cx
+		local dz = pz - cz
+		local dSq = dx * dx + dz * dz
+		if dSq < bestSq then
+			bestSq = dSq
+		end
+	end
+	return bestSq
+end
+
 -- ===================== Orçamento por frame =====================
 
 local function frameBudgetExceeded(counter: YieldBudget): boolean
@@ -358,6 +387,17 @@ local function flushBucketToFolder(bucket: { Instance }, targetFolder: Folder)
 	table.clear(bucket)
 end
 
+local function flushAllPending(pendingByCat: { [number]: { Instance } }?, catFolders: { [number]: Folder }?)
+	if not pendingByCat or not catFolders then
+		return
+	end
+	for cid, bkt in pairs(pendingByCat) do
+		if #bkt > 0 then
+			flushBucketToFolder(bkt, catFolders[cid] or catFolders[4])
+		end
+	end
+end
+
 local function checkYield(
 	counter: YieldBudget,
 	batchLimit: number,
@@ -365,11 +405,20 @@ local function checkYield(
 	catFolders: { [number]: Folder }
 )
 	if counter.count >= batchLimit or (counter.count % TIME_CHECK_EVERY == 0 and frameBudgetExceeded(counter)) then
-		for cid, bkt in pairs(pendingByCat) do
-			if #bkt > 0 then
-				flushBucketToFolder(bkt, catFolders[cid] or catFolders[4])
-			end
-		end
+		flushAllPending(pendingByCat, catFolders)
+		yieldFrame(counter)
+	end
+end
+
+local function maybeYieldGraph(
+	counter: YieldBudget,
+	pendingByCat: { [number]: { Instance } }?,
+	catFolders: { [number]: Folder }?
+)
+	counter.count += 1
+	local yieldStep = CityStyle.GraphDecodeYieldStep
+	if counter.count % yieldStep == 0 and frameBudgetExceeded(counter) then
+		flushAllPending(pendingByCat, catFolders)
 		yieldFrame(counter)
 	end
 end
@@ -447,14 +496,711 @@ function CityTileCodec.ReleaseModel(model: Model, budget: YieldBudget?)
 	model:Destroy()
 end
 
--- ===================== Decodificação =====================
+-- ===================== Decodificação do grafo viário IFC3 =====================
+
+local function toReqLuaIndex(rawIdx: number): number
+	if rawIdx == CityStyle.InvalidGraphIndex then
+		return 0
+	end
+	return rawIdx + 1
+end
+
+local function toOptLuaIndex(rawIdx: number): number?
+	if rawIdx == CityStyle.InvalidGraphIndex then
+		return nil
+	end
+	return rawIdx + 1
+end
+
+local function decodeRoadGraph(
+	buf: buffer,
+	graphOff: number,
+	tx: number,
+	tz: number,
+	ox: number,
+	oz: number,
+	counter: YieldBudget,
+	pendingByCat: { [number]: { Instance } }?,
+	catFolders: { [number]: Folder }?
+): TileRoadGraph?
+	local bufLen = buffer.len(buf)
+	if bufLen < graphOff + GRAPH_HEADER_SIZE then
+		return nil
+	end
+
+	local nNodes = buffer.readu16(buf, graphOff)
+	local nEdges = buffer.readu16(buf, graphOff + 2)
+	local nNodeEdges = buffer.readu16(buf, graphOff + 4)
+	local nEdgePts = buffer.readu16(buf, graphOff + 6)
+	local nTurns = buffer.readu16(buf, graphOff + 8)
+	local nCws = buffer.readu16(buf, graphOff + 10)
+	local nParked = buffer.readu16(buf, graphOff + 12)
+	local nLights = buffer.readu16(buf, graphOff + 14)
+
+	local expectedSize = graphOff
+		+ GRAPH_HEADER_SIZE
+		+ 12 * nNodes
+		+ 2 * nNodeEdges
+		+ 20 * nEdges
+		+ 4 * nEdgePts
+		+ 7 * nTurns
+		+ 13 * nCws
+		+ 9 * nParked
+		+ 11 * nLights
+	if bufLen < expectedSize then
+		error(string.format("CityTileCodec: IFC3 graph truncado (%d < %d)", bufLen, expectedSize))
+	end
+
+	local off = graphOff + GRAPH_HEADER_SIZE
+
+	-- 2A. Nodes (12 * nNodes)
+	local nodeIdOff = off; off += nNodes * 4
+	local nodeXOff = off; off += nNodes * 2
+	local nodeZOff = off; off += nNodes * 2
+	local nodeCtrlOff = off; off += nNodes
+	local nodeEdgeStartOff = off; off += nNodes * 2
+	local nodeEdgeCountOff = off; off += nNodes
+
+	-- 2B. Node->Edge Adj (2 * nNodeEdges)
+	local nodeEdgeAdjOff = off; off += nNodeEdges * 2
+
+	-- 2C. Edges (20 * nEdges)
+	local edgeIdOff = off; off += nEdges * 4
+	local edgeFromOff = off; off += nEdges * 2
+	local edgeToOff = off; off += nEdges * 2
+	local edgePtStartOff = off; off += nEdges * 2
+	local edgePtCountOff = off; off += nEdges * 2
+	local edgeRclassOff = off; off += nEdges
+	local edgeFlagsOff = off; off += nEdges
+	local edgeLanesFwdOff = off; off += nEdges
+	local edgeLanesBwdOff = off; off += nEdges
+	local edgeLaneWidthOff = off; off += nEdges * 2
+	local edgeSpeedOff = off; off += nEdges
+	local edgeDensityOff = off; off += nEdges
+
+	-- 2D. Edge Points (4 * nEdgePts)
+	local ptXOff = off; off += nEdgePts * 2
+	local ptZOff = off; off += nEdgePts * 2
+
+	-- 2E. Turn Restrictions (7 * nTurns)
+	local turnViaOff = off; off += nTurns * 2
+	local turnFromOff = off; off += nTurns * 2
+	local turnToOff = off; off += nTurns * 2
+	local turnFlagsOff = off; off += nTurns
+
+	-- 2F. Crosswalks (13 * nCws)
+	local cwXOff = off; off += nCws * 2
+	local cwZOff = off; off += nCws * 2
+	local cwYawOff = off; off += nCws * 2
+	local cwWidthOff = off; off += nCws * 2
+	local cwNodeOff = off; off += nCws * 2
+	local cwEdgeOff = off; off += nCws * 2
+	local cwFlagsOff = off; off += nCws
+
+	-- 2G. Parked Slots (9 * nParked)
+	local parkXOff = off; off += nParked * 2
+	local parkZOff = off; off += nParked * 2
+	local parkYawOff = off; off += nParked * 2
+	local parkEdgeOff = off; off += nParked * 2
+	local parkFlagsOff = off; off += nParked
+
+	-- 2H. Traffic Lights (11 * nLights)
+	local tlXOff = off; off += nLights * 2
+	local tlZOff = off; off += nLights * 2
+	local tlYawOff = off; off += nLights * 2
+	local tlNodeOff = off; off += nLights * 2
+	local tlEdgeOff = off; off += nLights * 2
+	local tlFlagsOff = off; off += nLights
+
+	local nodes: { RoadGraph.TileRoadNode } = table.create(nNodes)
+	for i = 0, nNodes - 1 do
+		local i2 = i * 2
+		local edgeStart = buffer.readu16(buf, nodeEdgeStartOff + i2)
+		local edgeCount = buffer.readu8(buf, nodeEdgeCountOff + i)
+		local edgeIndices: { number } = table.create(edgeCount)
+		for k = 0, edgeCount - 1 do
+			local adjIdx = edgeStart + k
+			if adjIdx < nNodeEdges then
+				local rawEdge = buffer.readu16(buf, nodeEdgeAdjOff + adjIdx * 2)
+				if rawEdge ~= CityStyle.InvalidGraphIndex then
+					table.insert(edgeIndices, rawEdge + 1)
+				end
+			end
+		end
+
+		nodes[i + 1] = {
+			id = buffer.readu32(buf, nodeIdOff + i * 4),
+			x = ox + buffer.readi16(buf, nodeXOff + i2) / 20,
+			z = oz + buffer.readi16(buf, nodeZOff + i2) / 20,
+			controlType = buffer.readu8(buf, nodeCtrlOff + i),
+			edgeIndices = edgeIndices,
+		}
+		maybeYieldGraph(counter, pendingByCat, catFolders)
+	end
+
+	local edgeFlagsEnum = CityStyle.RoadEdgeFlags
+	local edges: { RoadGraph.TileRoadEdge } = table.create(nEdges)
+	for i = 0, nEdges - 1 do
+		local i2 = i * 2
+		local ptStart = buffer.readu16(buf, edgePtStartOff + i2)
+		local ptCount = buffer.readu16(buf, edgePtCountOff + i2)
+		local points: { Vector3 } = table.create(ptCount)
+		for k = 0, ptCount - 1 do
+			local pIdx = ptStart + k
+			if pIdx < nEdgePts then
+				local p2 = pIdx * 2
+				local px = ox + buffer.readi16(buf, ptXOff + p2) / 20
+				local pz = oz + buffer.readi16(buf, ptZOff + p2) / 20
+				table.insert(points, Vector3.new(px, 0, pz))
+			end
+			maybeYieldGraph(counter, pendingByCat, catFolders)
+		end
+
+		local flags = buffer.readu8(buf, edgeFlagsOff + i)
+		edges[i + 1] = {
+			id = buffer.readu32(buf, edgeIdOff + i * 4),
+			fromNode = toReqLuaIndex(buffer.readu16(buf, edgeFromOff + i2)),
+			toNode = toReqLuaIndex(buffer.readu16(buf, edgeToOff + i2)),
+			points = points,
+			rclass = buffer.readu8(buf, edgeRclassOff + i),
+			flags = flags,
+			isOneway = bit32.band(flags, edgeFlagsEnum.IsOneway) ~= 0,
+			onewayBackward = bit32.band(flags, edgeFlagsEnum.OnewayBackward) ~= 0,
+			allowsParking = bit32.band(flags, edgeFlagsEnum.AllowsParking) ~= 0,
+			isBridge = bit32.band(flags, edgeFlagsEnum.IsBridge) ~= 0,
+			isRoundabout = bit32.band(flags, edgeFlagsEnum.IsRoundabout) ~= 0,
+			isLink = bit32.band(flags, edgeFlagsEnum.IsLink) ~= 0,
+			isUnpaved = bit32.band(flags, edgeFlagsEnum.IsUnpaved) ~= 0,
+			hasSidewalk = bit32.band(flags, edgeFlagsEnum.HasSidewalk) ~= 0,
+			lanesForward = buffer.readu8(buf, edgeLanesFwdOff + i),
+			lanesBackward = buffer.readu8(buf, edgeLanesBwdOff + i),
+			laneWidthMeters = buffer.readu16(buf, edgeLaneWidthOff + i2) / 100,
+			speedLimitKmh = buffer.readu8(buf, edgeSpeedOff + i),
+			trafficDensity = buffer.readu8(buf, edgeDensityOff + i),
+		}
+		maybeYieldGraph(counter, pendingByCat, catFolders)
+	end
+
+	local turnFlagsEnum = CityStyle.TurnRestrictionFlags
+	local turnRestrictions: { RoadGraph.TileTurnRestriction } = table.create(nTurns)
+	for i = 0, nTurns - 1 do
+		local i2 = i * 2
+		local flags = buffer.readu8(buf, turnFlagsOff + i)
+		turnRestrictions[i + 1] = {
+			viaNode = toReqLuaIndex(buffer.readu16(buf, turnViaOff + i2)),
+			fromEdge = toReqLuaIndex(buffer.readu16(buf, turnFromOff + i2)),
+			toEdge = toReqLuaIndex(buffer.readu16(buf, turnToOff + i2)),
+			flags = flags,
+			isProhibited = bit32.band(flags, turnFlagsEnum.IsProhibited) ~= 0,
+			fromBackward = bit32.band(flags, turnFlagsEnum.FromBackward) ~= 0,
+			toBackward = bit32.band(flags, turnFlagsEnum.ToBackward) ~= 0,
+			motorVehicleOnly = bit32.band(flags, turnFlagsEnum.MotorVehicleOnly) ~= 0,
+		}
+		maybeYieldGraph(counter, pendingByCat, catFolders)
+	end
+
+	local cwFlagsEnum = CityStyle.CrosswalkFlags
+	local crosswalks: { RoadGraph.TileCrosswalk } = table.create(nCws)
+	for i = 0, nCws - 1 do
+		local i2 = i * 2
+		local flags = buffer.readu8(buf, cwFlagsOff + i)
+		crosswalks[i + 1] = {
+			x = ox + buffer.readi16(buf, cwXOff + i2) / 20,
+			z = oz + buffer.readi16(buf, cwZOff + i2) / 20,
+			yaw = (buffer.readu16(buf, cwYawOff + i2) / 65536) * TWO_PI,
+			widthMeters = buffer.readu16(buf, cwWidthOff + i2) / 100,
+			nodeIndex = toOptLuaIndex(buffer.readu16(buf, cwNodeOff + i2)),
+			edgeIndex = toOptLuaIndex(buffer.readu16(buf, cwEdgeOff + i2)),
+			flags = flags,
+			hasStopLine = bit32.band(flags, cwFlagsEnum.HasStopLine) ~= 0,
+			hasZebra = bit32.band(flags, cwFlagsEnum.HasZebra) ~= 0,
+		}
+		maybeYieldGraph(counter, pendingByCat, catFolders)
+	end
+
+	local parkFlagsEnum = CityStyle.ParkedSlotFlags
+	local parkedSlots: { RoadGraph.TileParkedSlot } = table.create(nParked)
+	for i = 0, nParked - 1 do
+		local i2 = i * 2
+		local flags = buffer.readu8(buf, parkFlagsOff + i)
+		parkedSlots[i + 1] = {
+			x = ox + buffer.readi16(buf, parkXOff + i2) / 20,
+			z = oz + buffer.readi16(buf, parkZOff + i2) / 20,
+			yaw = (buffer.readu16(buf, parkYawOff + i2) / 65536) * TWO_PI,
+			edgeIndex = toOptLuaIndex(buffer.readu16(buf, parkEdgeOff + i2)),
+			flags = flags,
+			sideLeft = bit32.band(flags, parkFlagsEnum.SideLeft) ~= 0,
+			isParallel = bit32.band(flags, parkFlagsEnum.IsParallel) ~= 0,
+		}
+		maybeYieldGraph(counter, pendingByCat, catFolders)
+	end
+
+	local tlFlagsEnum = CityStyle.TrafficLightFlags
+	local trafficLights: { RoadGraph.TileTrafficLight } = table.create(nLights)
+	for i = 0, nLights - 1 do
+		local i2 = i * 2
+		local flags = buffer.readu8(buf, tlFlagsOff + i)
+		trafficLights[i + 1] = {
+			x = ox + buffer.readi16(buf, tlXOff + i2) / 20,
+			z = oz + buffer.readi16(buf, tlZOff + i2) / 20,
+			yaw = (buffer.readu16(buf, tlYawOff + i2) / 65536) * TWO_PI,
+			nodeIndex = toOptLuaIndex(buffer.readu16(buf, tlNodeOff + i2)),
+			edgeIndex = toOptLuaIndex(buffer.readu16(buf, tlEdgeOff + i2)),
+			flags = flags,
+			isCantilever = bit32.band(flags, tlFlagsEnum.IsCantilever) ~= 0,
+		}
+		maybeYieldGraph(counter, pendingByCat, catFolders)
+	end
+
+	return {
+		tx = tx,
+		tz = tz,
+		originXStuds = ox,
+		originZStuds = oz,
+		nodes = nodes,
+		edges = edges,
+		turnRestrictions = turnRestrictions,
+		crosswalks = crosswalks,
+		parkedSlots = parkedSlots,
+		trafficLights = trafficLights,
+	}
+end
+
+-- ===================== Posicionamento de props urbanos (IFC3 direto vs IFC2 legado) =====================
+
+local function placeIFC3ParkedCars(
+	parkedSlots: { RoadGraph.TileParkedSlot },
+	pendingByCat: { [number]: { Instance } },
+	catFolders: { [number]: Folder },
+	counter: YieldBudget,
+	batchLimit: number
+)
+	local parkedCars = catalog.parkedCars
+	if #parkedCars == 0 or #parkedSlots == 0 then
+		return
+	end
+	local maxCars = CityStyle.MaxParkedCarsPerTile
+	local placed = 0
+	for _, slot in ipairs(parkedSlots) do
+		if placed >= maxCars then
+			break
+		end
+		local h = hashCoord(slot.x, slot.z)
+		local tmpl = parkedCars[(h % #parkedCars) + 1]
+		local car = acquireProp(tmpl, 1.0, "std")
+		local pos = Vector3.new(slot.x, 0.11, slot.z)
+		local fwd = Vector3.new(math.sin(slot.yaw), 0, math.cos(slot.yaw))
+		car:PivotTo(CFrame.lookAt(pos, pos + fwd))
+		table.insert(pendingByCat[CAT_ROADS], car)
+		placed += 1
+		counter.count += 1
+		checkYield(counter, batchLimit, pendingByCat, catFolders)
+	end
+end
+
+local function placeIFC3TrafficLights(
+	trafficLights: { RoadGraph.TileTrafficLight },
+	occupiedSidewalkPts: { Point2D },
+	pendingByCat: { [number]: { Instance } },
+	catFolders: { [number]: Folder },
+	counter: YieldBudget,
+	batchLimit: number
+)
+	local trafCant = catalog.trafficCantilever
+	local trafPed = catalog.trafficPedestal
+	if (not trafCant and not trafPed) or #trafficLights == 0 then
+		return
+	end
+	local maxLights = CityStyle.MaxTrafficLightsPerTile
+	local placed = 0
+	for _, spot in ipairs(trafficLights) do
+		if placed >= maxLights then
+			break
+		end
+		local tmpl: Model? = if spot.isCantilever then (trafCant or trafPed) else (trafPed or trafCant)
+		if tmpl then
+			local tl = acquireProp(tmpl, 1.0, "std")
+			local pos = Vector3.new(spot.x, 0.22, spot.z)
+			local fwd = Vector3.new(math.sin(spot.yaw), 0, math.cos(spot.yaw))
+			tl:PivotTo(CFrame.lookAt(pos, pos + fwd))
+			table.insert(pendingByCat[CAT_ROADS], tl)
+			table.insert(occupiedSidewalkPts, { x = spot.x, z = spot.z })
+			placed += 1
+			counter.count += 1
+			checkYield(counter, batchLimit, pendingByCat, catFolders)
+		end
+	end
+end
+
+local function placeLegacyParkedCars(
+	roadSegs: { RoadSegInfo },
+	roadEndPts: { Point2D },
+	crosswalkPts: { Point2D },
+	buildingOBBs: { OBB2D },
+	pendingByCat: { [number]: { Instance } },
+	catFolders: { [number]: Folder },
+	counter: YieldBudget,
+	batchLimit: number
+)
+	local parkedCars = catalog.parkedCars
+	if #parkedCars == 0 then
+		return
+	end
+	local maxCars = CityStyle.LegacyMaxParkedCarsPerTile
+	local placedCarPts: { Point2D } = {}
+	for _, seg in ipairs(roadSegs) do
+		if #placedCarPts >= maxCars then
+			break
+		end
+		if seg.sx >= 24.0 and seg.sz >= 95.0 then
+			local h = hashCoord(seg.cx, seg.cz)
+			if (h % 100) < 58 then
+				local sideSign = if (bit32.rshift(h, 4) % 2) == 0 then 1 else -1
+				local maxS = math.min(seg.sz * 0.26, seg.sz * 0.5 - 26.0)
+				if maxS >= 2.0 then
+					local frac = ((bit32.rshift(h, 8) % 100) / 50.0) - 1.0
+					local sOff = frac * maxS
+					local lat = (seg.sx * 0.5 - 3.9) * sideSign
+					local carX = seg.cx + seg.dirX * sOff + seg.rightX * lat
+					local carZ = seg.cz + seg.dirZ * sOff + seg.rightZ * lat
+
+					if
+						not nearAnyPoint(carX, carZ, roadEndPts, 24.0)
+						and not nearAnyPoint(carX, carZ, crosswalkPts, 22.0)
+						and not nearAnyPoint(carX, carZ, placedCarPts, 22.0)
+						and not pointHitsAnyOBB(carX, carZ, buildingOBBs, 4.5)
+					then
+						local tmpl = parkedCars[(bit32.rshift(h, 14) % #parkedCars) + 1]
+						local car = acquireProp(tmpl, 1.0, "std")
+						-- Mão direita: lateral +right enfrenta +dir; lateral -right enfrenta -dir
+						local fwd = Vector3.new(seg.dirX * sideSign, 0, seg.dirZ * sideSign)
+						local pos = Vector3.new(carX, 0.11, carZ)
+						car:PivotTo(CFrame.lookAt(pos, pos + fwd))
+						table.insert(pendingByCat[CAT_ROADS], car)
+						table.insert(placedCarPts, { x = carX, z = carZ })
+						counter.count += 1
+						checkYield(counter, batchLimit, pendingByCat, catFolders)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function placeLegacyTrafficLights(
+	crosswalks: { CrosswalkInfo },
+	roadSegs: { RoadSegInfo },
+	roadOBBs: { OBB2D },
+	buildingOBBs: { OBB2D },
+	occupiedSidewalkPts: { Point2D },
+	pendingByCat: { [number]: { Instance } },
+	catFolders: { [number]: Folder },
+	counter: YieldBudget,
+	batchLimit: number
+)
+	local trafCant = catalog.trafficCantilever
+	local trafPed = catalog.trafficPedestal
+	if not trafCant and not trafPed then
+		return
+	end
+	local maxLights = CityStyle.LegacyMaxTrafficLightsPerTile
+	local placedTrafficPts: { Point2D } = {}
+	for _, cw in ipairs(crosswalks) do
+		if #placedTrafficPts >= maxLights then
+			break
+		end
+		if nearAnyPoint(cw.cx, cw.cz, placedTrafficPts, 140.0) then
+			continue
+		end
+
+		local bestSeg: RoadSegInfo? = nil
+		local bestDistSq = 1600.0 -- <= 40 studs
+		for _, seg in ipairs(roadSegs) do
+			local dx = seg.cx - cw.cx
+			local dz = seg.cz - cw.cz
+			local dSq = dx * dx + dz * dz
+			if dSq < bestDistSq and seg.sx >= 24.0 then
+				bestDistSq = dSq
+				bestSeg = seg
+			end
+		end
+		if not bestSeg then
+			continue
+		end
+
+		local h = hashCoord(cw.cx, cw.cz)
+		local isArterial = bestSeg.hasCenterline or bestSeg.sx >= 27.0
+		if (isArterial and (h % 100) < 45) or (not isArterial and (h % 100) < 15) then
+			local tmpl = if isArterial and trafCant then trafCant elseif trafPed then trafPed else trafCant
+			if not tmpl then
+				continue
+			end
+
+			local toSegX = bestSeg.cx - cw.cx
+			local toSegZ = bestSeg.cz - cw.cz
+			local dot = toSegX * bestSeg.dirX + toSegZ * bestSeg.dirZ
+			local awayX = if dot >= 0 then bestSeg.dirX else -bestSeg.dirX
+			local awayZ = if dot >= 0 then bestSeg.dirZ else -bestSeg.dirZ
+			local intoX = -awayX
+			local intoZ = -awayZ
+			local rightX = -intoZ
+			local rightZ = intoX
+
+			local px = cw.cx + rightX * (bestSeg.sx * 0.5 + 2.8) + awayX * 4.5
+			local pz = cw.cz + rightZ * (bestSeg.sx * 0.5 + 2.8) + awayZ * 4.5
+
+			if
+				not pointHitsAnyOBB(px, pz, roadOBBs, 1.5)
+				and not pointHitsAnyOBB(px, pz, buildingOBBs, 2.5)
+				and not nearAnyPoint(px, pz, occupiedSidewalkPts, 5.0)
+			then
+				local tl = acquireProp(tmpl, 1.0, "std")
+				local pos = Vector3.new(px, 0.22, pz)
+				tl:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(intoX, 0, intoZ)))
+				table.insert(pendingByCat[CAT_ROADS], tl)
+				table.insert(placedTrafficPts, { x = px, z = pz })
+				table.insert(occupiedSidewalkPts, { x = px, z = pz })
+				counter.count += 1
+				checkYield(counter, batchLimit, pendingByCat, catFolders)
+			end
+		end
+	end
+end
+
+local function hasAdjacentArterialRoad(
+	cx: number,
+	cz: number,
+	roadGraph: TileRoadGraph?,
+	roadSegs: { RoadSegInfo }
+): boolean
+	if roadGraph then
+		local rc = CityStyle.RoadClass
+		for _, edge in ipairs(roadGraph.edges) do
+			if not edge.isBridge and not edge.isRoundabout and not edge.isLink then
+				local totalLanes = edge.lanesForward + edge.lanesBackward
+				local isArterial = (edge.rclass >= rc.Primary and edge.rclass <= rc.Tertiary)
+					or (totalLanes >= 2 and totalLanes * edge.laneWidthMeters >= 7.2)
+				if isArterial and pointToPolylineDistSq(cx, cz, edge.points) < 1600.0 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	for _, seg in ipairs(roadSegs) do
+		local dx = seg.cx - cx
+		local dz = seg.cz - cz
+		if dx * dx + dz * dz < 1600.0 and (seg.hasCenterline or seg.sx >= 26.0) then
+			return true
+		end
+	end
+	return false
+end
+
+local function placeSidewalkFurnitureAndBushes(
+	roadGraph: TileRoadGraph?,
+	roadSegs: { RoadSegInfo },
+	sidewalkSegs: { RoadSegInfo },
+	roadOBBs: { OBB2D },
+	buildingOBBs: { OBB2D },
+	crosswalkPts: { Point2D },
+	occupiedSidewalkPts: { Point2D },
+	parkTreePts: { Point2D },
+	pendingByCat: { [number]: { Instance } },
+	catFolders: { [number]: Folder },
+	counter: YieldBudget,
+	batchLimit: number
+)
+	-- Pontos de ônibus ao longo das calçadas de vias principais
+	local busStops = catalog.busStops
+	local maxBusStops = CityStyle.MaxBusStopsPerTile
+	local placedBusPts: { Point2D } = {}
+	if #busStops > 0 then
+		for _, sw in ipairs(sidewalkSegs) do
+			if #placedBusPts >= maxBusStops then
+				break
+			end
+			if sw.sz < 55.0 or nearAnyPoint(sw.cx, sw.cz, placedBusPts, 420.0) then
+				continue
+			end
+			local h = hashCoord(sw.cx, sw.cz)
+			if (h % 100) >= 24 then
+				continue
+			end
+
+			local testDist = sw.sx * 0.5 + 6.0
+			local roadOnPlus = pointHitsAnyOBB(sw.cx + sw.rightX * testDist, sw.cz + sw.rightZ * testDist, roadOBBs, 0.5)
+			local roadOnMinus = pointHitsAnyOBB(sw.cx - sw.rightX * testDist, sw.cz - sw.rightZ * testDist, roadOBBs, 0.5)
+			if roadOnPlus == roadOnMinus then
+				continue
+			end
+			local toRoadX = if roadOnPlus then sw.rightX else -sw.rightX
+			local toRoadZ = if roadOnPlus then sw.rightZ else -sw.rightZ
+
+			if not hasAdjacentArterialRoad(sw.cx, sw.cz, roadGraph, roadSegs) then
+				continue
+			end
+
+			local px = sw.cx - toRoadX * 0.5
+			local pz = sw.cz - toRoadZ * 0.5
+			if
+				not pointHitsAnyOBB(px, pz, roadOBBs, 2.5)
+				and not pointHitsAnyOBB(px, pz, buildingOBBs, 4.2)
+				and not nearAnyPoint(px, pz, occupiedSidewalkPts, 12.0)
+				and not nearAnyPoint(px, pz, crosswalkPts, 24.0)
+			then
+				local tmpl = busStops[(bit32.rshift(h, 6) % #busStops) + 1]
+				local bs = acquireProp(tmpl, 1.0, "std")
+				local pos = Vector3.new(px, 0.22, pz)
+				bs:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(toRoadX, 0, toRoadZ)))
+				table.insert(pendingByCat[CAT_SIDEWALKS], bs)
+				table.insert(placedBusPts, { x = px, z = pz })
+				table.insert(occupiedSidewalkPts, { x = px, z = pz })
+				counter.count += 1
+				checkYield(counter, batchLimit, pendingByCat, catFolders)
+			end
+		end
+	end
+
+	-- Bancos e lixeiras urbanas nas calçadas
+	local benchModel = catalog.benchModel
+	local trashModel = catalog.trashBinModel
+	local maxBenches = CityStyle.MaxBenchesPerTile
+	local maxTrashBins = CityStyle.MaxTrashBinsPerTile
+	local placedBenchPts: { Point2D } = {}
+	local placedTrashPts: { Point2D } = {}
+	if benchModel or trashModel then
+		for _, sw in ipairs(sidewalkSegs) do
+			if #placedBenchPts >= maxBenches and #placedTrashPts >= maxTrashBins then
+				break
+			end
+			if sw.sz < 36.0 then
+				continue
+			end
+			local h = hashCoord(sw.cx + 1.3, sw.cz - 1.7)
+			local testDist = sw.sx * 0.5 + 5.5
+			local roadOnPlus = pointHitsAnyOBB(sw.cx + sw.rightX * testDist, sw.cz + sw.rightZ * testDist, roadOBBs, 0.5)
+			local roadOnMinus = pointHitsAnyOBB(sw.cx - sw.rightX * testDist, sw.cz - sw.rightZ * testDist, roadOBBs, 0.5)
+			if roadOnPlus == roadOnMinus then
+				continue
+			end
+			local toRoadX = if roadOnPlus then sw.rightX else -sw.rightX
+			local toRoadZ = if roadOnPlus then sw.rightZ else -sw.rightZ
+
+			if benchModel and #placedBenchPts < maxBenches and (h % 100) < 16 and not nearAnyPoint(sw.cx, sw.cz, placedBenchPts, 130.0) then
+				local px = sw.cx - toRoadX * 1.4
+				local pz = sw.cz - toRoadZ * 1.4
+				if
+					not pointHitsAnyOBB(px, pz, roadOBBs, 1.8)
+					and not pointHitsAnyOBB(px, pz, buildingOBBs, 2.8)
+					and not nearAnyPoint(px, pz, occupiedSidewalkPts, 8.0)
+				then
+					local bench = acquireProp(benchModel, 1.0, "std")
+					local pos = Vector3.new(px, 0.22, pz)
+					bench:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(toRoadX, 0, toRoadZ)))
+					table.insert(pendingByCat[CAT_SIDEWALKS], bench)
+					table.insert(placedBenchPts, { x = px, z = pz })
+					table.insert(occupiedSidewalkPts, { x = px, z = pz })
+					counter.count += 1
+					checkYield(counter, batchLimit, pendingByCat, catFolders)
+				end
+			elseif trashModel and #placedTrashPts < maxTrashBins and (h % 100) >= 16 and (h % 100) < 38 and not nearAnyPoint(sw.cx, sw.cz, placedTrashPts, 90.0) then
+				local px = sw.cx + sw.dirX * (sw.sz * 0.28) + toRoadX * 1.6
+				local pz = sw.cz + sw.dirZ * (sw.sz * 0.28) + toRoadZ * 1.6
+				if
+					not pointHitsAnyOBB(px, pz, roadOBBs, 1.0)
+					and not pointHitsAnyOBB(px, pz, buildingOBBs, 2.0)
+					and not nearAnyPoint(px, pz, occupiedSidewalkPts, 5.0)
+				then
+					local bin = acquireProp(trashModel, 1.0, "std")
+					bin:PivotTo(CFrame.new(px, 0.22, pz) * CFrame.Angles(0, sw.yaw, 0))
+					table.insert(pendingByCat[CAT_SIDEWALKS], bin)
+					table.insert(placedTrashPts, { x = px, z = pz })
+					table.insert(occupiedSidewalkPts, { x = px, z = pz })
+					counter.count += 1
+					checkYield(counter, batchLimit, pendingByCat, catFolders)
+				end
+			end
+		end
+	end
+
+	-- Arbustos e folhagem baixa ao redor das árvores em áreas verdes
+	local bushes = catalog.bushes
+	local maxBushes = CityStyle.MaxBushesPerTile
+	local placedBushes = 0
+	if #bushes > 0 and #parkTreePts > 0 then
+		for _, tp in ipairs(parkTreePts) do
+			if placedBushes >= maxBushes then
+				break
+			end
+			local h = hashCoord(tp.x, tp.z)
+			if (h % 100) < 55 then
+				local countForTree = if (bit32.rshift(h, 5) % 3) == 0 then 2 else 1
+				for bi = 1, countForTree do
+					if placedBushes >= maxBushes then
+						break
+					end
+					local subH = hashCoord(tp.x + bi * 3.7, tp.z - bi * 2.9)
+					local ang = ((subH % 360) / 180) * math.pi
+					local dist = 6.0 + (bit32.rshift(subH, 9) % 40) * 0.1
+					local bx = tp.x + math.cos(ang) * dist
+					local bz = tp.z + math.sin(ang) * dist
+
+					if
+						not pointHitsAnyOBB(bx, bz, roadOBBs, 3.0)
+						and not pointHitsAnyOBB(bx, bz, buildingOBBs, 2.5)
+					then
+						local tmpl = bushes[(bit32.rshift(subH, 3) % #bushes) + 1]
+						local sc = BUSH_SCALES[(bit32.rshift(subH, 12) % #BUSH_SCALES) + 1]
+						local bushYaw = ((bit32.rshift(subH, 15) % 360) / 180) * math.pi
+						local bush = acquireProp(tmpl, sc.factor, sc.tag)
+						bush:PivotTo(CFrame.new(bx, 0, bz) * CFrame.Angles(0, bushYaw, 0))
+						table.insert(pendingByCat[CAT_GROUND], bush)
+						placedBushes += 1
+						counter.count += 1
+						checkYield(counter, batchLimit, pendingByCat, catFolders)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- ===================== API pública de decodificação =====================
+
+function CityTileCodec.DecodeRoadGraph(b64Payload: string, budget: YieldBudget?): TileRoadGraph?
+	local comp = EncodingService:Base64Decode(buffer.fromstring(b64Payload))
+	local buf = EncodingService:DecompressBuffer(comp, Enum.CompressionAlgorithm.Zstd)
+
+	local magic = buffer.readstring(buf, 0, 4)
+	if magic == "IFC2" then
+		return nil
+	end
+	if magic ~= "IFC3" then
+		error("CityTileCodec: magic invalido: " .. magic)
+	end
+
+	local tx = buffer.readi16(buf, 4)
+	local tz = buffer.readi16(buf, 6)
+	local ox = buffer.readf32(buf, 8)
+	local oz = buffer.readf32(buf, 12)
+	local n = buffer.readu32(buf, 16)
+
+	local counter: YieldBudget = budget or { count = 0 }
+	if not counter.frameStart then
+		counter.frameStart = os.clock()
+	end
+
+	return decodeRoadGraph(buf, HEADER_SIZE + n * PART_STRIDE_BYTES, tx, tz, ox, oz, counter, nil, nil)
+end
 
 function CityTileCodec.DecodeAndBuildTile(
 	cityFolder: Folder,
 	tileKey: string,
 	b64Payload: string,
 	budget: YieldBudget?
-): (Model, number)
+): (Model, number, TileRoadGraph?)
 	ensureAssetCatalog()
 
 	local existing = cityFolder:FindFirstChild(tileKey)
@@ -468,10 +1214,13 @@ function CityTileCodec.DecodeAndBuildTile(
 	local buf = EncodingService:DecompressBuffer(comp, Enum.CompressionAlgorithm.Zstd)
 
 	local magic = buffer.readstring(buf, 0, 4)
-	if magic ~= "IFC2" then
+	local isIFC3 = magic == "IFC3"
+	if magic ~= "IFC2" and not isIFC3 then
 		error("CityTileCodec: magic invalido para tile " .. tileKey .. ": " .. magic)
 	end
 
+	local tx = buffer.readi16(buf, 4)
+	local tz = buffer.readi16(buf, 6)
 	local ox = buffer.readf32(buf, 8)
 	local oz = buffer.readf32(buf, 12)
 	local n = buffer.readu32(buf, 16)
@@ -490,7 +1239,7 @@ function CityTileCodec.DecodeAndBuildTile(
 	end
 	model.Parent = cityFolder
 
-	local off = 20
+	local off = HEADER_SIZE
 	local tOff = off; off += n
 	local mOff = off; off += n
 	local cOff = off; off += n
@@ -506,6 +1255,7 @@ function CityTileCodec.DecodeAndBuildTile(
 	local syOff = off; off += n * 2
 	local szOff = off; off += n * 2
 	local yawOff = off; off += n * 2
+	local graphOff = off
 
 	local counter: YieldBudget = budget or { count = 0 }
 	counter.frameStart = os.clock()
@@ -524,7 +1274,11 @@ function CityTileCodec.DecodeAndBuildTile(
 	local hasStreetTrees = #streetTrees > 0
 	local hasParkTrees = #parkTrees > 0
 
-	-- Âncoras espaciais coletadas durante o Passo 1 para posicionar os 5 novos elementos urbanos sem colisões
+	local needFurnitureAnchors = (#catalog.busStops > 0 or catalog.benchModel ~= nil or catalog.trashBinModel ~= nil)
+	local needBushAnchors = (#catalog.bushes > 0)
+	local collectOBBs = (not isIFC3) or needFurnitureAnchors or needBushAnchors
+	local collectSidewalks = (not isIFC3) or needFurnitureAnchors
+
 	local buildingOBBs: { OBB2D } = {}
 	local roadOBBs: { OBB2D } = {}
 	local roadSegs: { RoadSegInfo } = {}
@@ -633,29 +1387,33 @@ function CityTileCodec.DecodeAndBuildTile(
 			end
 		end
 
-		-- Coleta geometria de referência (vias, calçadas, faixas, edifícios)
-		if catId == CAT_BUILDINGS and pType == PART_BLOCK and bit32.band(flags, FLAG_DETAIL) == 0 and sy > 3.0 then
+		-- Coleta geometria auxiliar: em IFC3 evitamos heurísticas de vias/faixas/crosswalks (já explícitas no grafo)
+		if collectOBBs and catId == CAT_BUILDINGS and pType == PART_BLOCK and bit32.band(flags, FLAG_DETAIL) == 0 and sy > 3.0 then
 			table.insert(buildingOBBs, makeOBB(px, pz, sx, sz, yaw))
 		elseif catId == CAT_ROADS and pType == PART_BLOCK and matId == MAT_ASPHALT and bit32.band(flags, FLAG_COLLIDE) ~= 0 then
-			local dirX = math.sin(yaw)
-			local dirZ = math.cos(yaw)
-			table.insert(roadOBBs, makeOBB(px, pz, sx, sz, yaw))
-			table.insert(roadSegs, {
-				cx = px,
-				cz = pz,
-				sx = sx,
-				sz = sz,
-				yaw = yaw,
-				dirX = dirX,
-				dirZ = dirZ,
-				rightX = -dirZ,
-				rightZ = dirX,
-				hasCenterline = false,
-			})
-			local halfLen = sz * 0.5
-			table.insert(roadEndPts, { x = px - dirX * halfLen, z = pz - dirZ * halfLen })
-			table.insert(roadEndPts, { x = px + dirX * halfLen, z = pz + dirZ * halfLen })
-		elseif catId == CAT_SIDEWALKS and pType == PART_BLOCK and matId == MAT_CONCRETE and sz >= 25.0 then
+			if collectOBBs then
+				table.insert(roadOBBs, makeOBB(px, pz, sx, sz, yaw))
+			end
+			if not isIFC3 then
+				local dirX = math.sin(yaw)
+				local dirZ = math.cos(yaw)
+				table.insert(roadSegs, {
+					cx = px,
+					cz = pz,
+					sx = sx,
+					sz = sz,
+					yaw = yaw,
+					dirX = dirX,
+					dirZ = dirZ,
+					rightX = -dirZ,
+					rightZ = dirX,
+					hasCenterline = false,
+				})
+				local halfLen = sz * 0.5
+				table.insert(roadEndPts, { x = px - dirX * halfLen, z = pz - dirZ * halfLen })
+				table.insert(roadEndPts, { x = px + dirX * halfLen, z = pz + dirZ * halfLen })
+			end
+		elseif collectSidewalks and catId == CAT_SIDEWALKS and pType == PART_BLOCK and matId == MAT_CONCRETE and sz >= 25.0 then
 			local dirX = math.sin(yaw)
 			local dirZ = math.cos(yaw)
 			table.insert(sidewalkSegs, {
@@ -670,9 +1428,8 @@ function CityTileCodec.DecodeAndBuildTile(
 				rightZ = dirX,
 				hasCenterline = false,
 			})
-		elseif catId == CAT_ROADS and pType == PART_BLOCK and matId == MAT_SMOOTH_PLASTIC and cr == 245 and cg == 245 and cb == 240 then
+		elseif (not isIFC3) and catId == CAT_ROADS and pType == PART_BLOCK and matId == MAT_SMOOTH_PLASTIC and cr == 245 and cg == 245 and cb == 240 then
 			if bit32.band(flags, FLAG_DETAIL) ~= 0 then
-				-- Barra de faixa de pedestre: agrega barras próximas num único crosswalk
 				local merged = false
 				for _, cw in ipairs(crosswalks) do
 					local dx = px - cw.cx
@@ -743,8 +1500,12 @@ function CityTileCodec.DecodeAndBuildTile(
 		checkYield(counter, batchLimit, pendingByCat, catFolders)
 	end
 
-	-- Marca segmentos de via que possuem faixa tracejada central (vias arteriais/coletoras)
-	if #laneStripePts > 0 then
+	-- Passo 1B: decodifica grafo viário IFC3 (se presente) sob o mesmo orçamento de frame
+	local roadGraph: TileRoadGraph? = nil
+	if isIFC3 then
+		roadGraph = decodeRoadGraph(buf, graphOff, tx, tz, ox, oz, counter, pendingByCat, catFolders)
+	elseif #laneStripePts > 0 then
+		-- Legado IFC2: detecta vias com faixa tracejada central via OBB
 		for _, seg in ipairs(roadSegs) do
 			if seg.sx >= 24.0 then
 				local segOBB = makeOBB(seg.cx, seg.cz, seg.sx, seg.sz, seg.yaw)
@@ -758,296 +1519,50 @@ function CityTileCodec.DecodeAndBuildTile(
 		end
 	end
 
-	-- ===================== Passo 2: 5 novos elementos urbanos prontos =====================
-
+	-- Passo 2: posicionamento de veículos estacionados, semáforos e mobiliário urbano
 	local crosswalkPts: { Point2D } = {}
-	for _, cw in ipairs(crosswalks) do
-		table.insert(crosswalkPts, { x = cw.cx, z = cw.cz })
-	end
-
-	-- Elemento 1: Carros estacionados realistas (modelos do estacionamento do câmpus)
-	local parkedCars = catalog.parkedCars
-	local placedCarPts: { Point2D } = {}
-	if #parkedCars > 0 then
-		for _, seg in ipairs(roadSegs) do
-			if #placedCarPts >= MAX_PARKED_CARS_PER_TILE then
-				break
-			end
-			if seg.sx >= 24.0 and seg.sz >= 95.0 then
-				local h = hashCoord(seg.cx, seg.cz)
-				if (h % 100) < 58 then
-					local sideSign = if (bit32.rshift(h, 4) % 2) == 0 then 1 else -1
-					local maxS = math.min(seg.sz * 0.26, seg.sz * 0.5 - 26.0)
-					if maxS >= 2.0 then
-						local frac = ((bit32.rshift(h, 8) % 100) / 50.0) - 1.0
-						local sOff = frac * maxS
-						local lat = (seg.sx * 0.5 - 3.9) * sideSign
-						local carX = seg.cx + seg.dirX * sOff + seg.rightX * lat
-						local carZ = seg.cz + seg.dirZ * sOff + seg.rightZ * lat
-
-						if
-							not nearAnyPoint(carX, carZ, roadEndPts, 24.0)
-							and not nearAnyPoint(carX, carZ, crosswalkPts, 22.0)
-							and not nearAnyPoint(carX, carZ, placedCarPts, 22.0)
-							and not pointHitsAnyOBB(carX, carZ, buildingOBBs, 4.5)
-						then
-							local tmpl = parkedCars[(bit32.rshift(h, 14) % #parkedCars) + 1]
-							local car = acquireProp(tmpl, 1.0, "std")
-							-- Mão direita: lateral +right enfrenta +dir; lateral -right enfrenta -dir
-							local fwd = Vector3.new(seg.dirX * sideSign, 0, seg.dirZ * sideSign)
-							local pos = Vector3.new(carX, 0.11, carZ)
-							car:PivotTo(CFrame.lookAt(pos, pos + fwd))
-							table.insert(pendingByCat[CAT_ROADS], car)
-							table.insert(placedCarPts, { x = carX, z = carZ })
-							counter.count += 1
-							checkYield(counter, batchLimit, pendingByCat, catFolders)
-						end
-					end
-				end
-			end
+	if roadGraph then
+		for _, cw in ipairs(roadGraph.crosswalks) do
+			table.insert(crosswalkPts, { x = cw.x, z = cw.z })
 		end
-	end
-
-	-- Elemento 2: Semáforos nos cruzamentos com faixa de pedestre
-	local trafCant = catalog.trafficCantilever
-	local trafPed = catalog.trafficPedestal
-	local placedTrafficPts: { Point2D } = {}
-	if trafCant or trafPed then
+		placeIFC3ParkedCars(roadGraph.parkedSlots, pendingByCat, catFolders, counter, batchLimit)
+		placeIFC3TrafficLights(roadGraph.trafficLights, occupiedSidewalkPts, pendingByCat, catFolders, counter, batchLimit)
+	else
 		for _, cw in ipairs(crosswalks) do
-			if #placedTrafficPts >= MAX_TRAFFIC_LIGHTS_PER_TILE then
-				break
-			end
-			if nearAnyPoint(cw.cx, cw.cz, placedTrafficPts, 140.0) then
-				continue
-			end
-			-- Encontra a via conectada a esta faixa de pedestre
-			local bestSeg: RoadSegInfo? = nil
-			local bestDistSq = 1600.0 -- <= 40 studs
-			for _, seg in ipairs(roadSegs) do
-				local dx = seg.cx - cw.cx
-				local dz = seg.cz - cw.cz
-				local dSq = dx * dx + dz * dz
-				if dSq < bestDistSq and seg.sx >= 24.0 then
-					bestDistSq = dSq
-					bestSeg = seg
-				end
-			end
-			if not bestSeg then
-				continue
-			end
-
-			local h = hashCoord(cw.cx, cw.cz)
-			local isArterial = bestSeg.hasCenterline or bestSeg.sx >= 27.0
-			-- Avenidas principais recebem semáforo em ~45% dos cruzamentos; vias médias em ~15%
-			if (isArterial and (h % 100) < 45) or (not isArterial and (h % 100) < 15) then
-				local tmpl = if isArterial and trafCant then trafCant elseif trafPed then trafPed else trafCant
-				if not tmpl then
-					continue
-				end
-
-				-- Direção entrando no cruzamento (oposta ao centro do segmento de rua)
-				local toSegX = bestSeg.cx - cw.cx
-				local toSegZ = bestSeg.cz - cw.cz
-				local dot = toSegX * bestSeg.dirX + toSegZ * bestSeg.dirZ
-				local awayX = if dot >= 0 then bestSeg.dirX else -bestSeg.dirX
-				local awayZ = if dot >= 0 then bestSeg.dirZ else -bestSeg.dirZ
-				local intoX = -awayX
-				local intoZ = -awayZ
-				-- Direita de quem entra no cruzamento: (into) x (0,1,0) = (-intoZ, 0, intoX)
-				local rightX = -intoZ
-				local rightZ = intoX
-
-				local px = cw.cx + rightX * (bestSeg.sx * 0.5 + 2.8) + awayX * 4.5
-				local pz = cw.cz + rightZ * (bestSeg.sx * 0.5 + 2.8) + awayZ * 4.5
-
-				if
-					not pointHitsAnyOBB(px, pz, roadOBBs, 1.5)
-					and not pointHitsAnyOBB(px, pz, buildingOBBs, 2.5)
-					and not nearAnyPoint(px, pz, occupiedSidewalkPts, 5.0)
-				then
-					local tl = acquireProp(tmpl, 1.0, "std")
-					local pos = Vector3.new(px, 0.22, pz)
-					tl:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(intoX, 0, intoZ)))
-					table.insert(pendingByCat[CAT_ROADS], tl)
-					table.insert(placedTrafficPts, { x = px, z = pz })
-					table.insert(occupiedSidewalkPts, { x = px, z = pz })
-					counter.count += 1
-					checkYield(counter, batchLimit, pendingByCat, catFolders)
-				end
-			end
+			table.insert(crosswalkPts, { x = cw.cx, z = cw.cz })
 		end
+		placeLegacyParkedCars(roadSegs, roadEndPts, crosswalkPts, buildingOBBs, pendingByCat, catFolders, counter, batchLimit)
+		placeLegacyTrafficLights(
+			crosswalks,
+			roadSegs,
+			roadOBBs,
+			buildingOBBs,
+			occupiedSidewalkPts,
+			pendingByCat,
+			catFolders,
+			counter,
+			batchLimit
+		)
 	end
 
-	-- Elemento 3: Pontos de ônibus ao longo das calçadas de vias principais
-	local busStops = catalog.busStops
-	local placedBusPts: { Point2D } = {}
-	if #busStops > 0 then
-		for _, sw in ipairs(sidewalkSegs) do
-			if #placedBusPts >= MAX_BUS_STOPS_PER_TILE then
-				break
-			end
-			if sw.sz < 55.0 or nearAnyPoint(sw.cx, sw.cz, placedBusPts, 420.0) then
-				continue
-			end
-			local h = hashCoord(sw.cx, sw.cz)
-			if (h % 100) >= 24 then
-				continue
-			end
+	placeSidewalkFurnitureAndBushes(
+		roadGraph,
+		roadSegs,
+		sidewalkSegs,
+		roadOBBs,
+		buildingOBBs,
+		crosswalkPts,
+		occupiedSidewalkPts,
+		parkTreePts,
+		pendingByCat,
+		catFolders,
+		counter,
+		batchLimit
+	)
 
-			-- Descobre de que lado da calçada está o asfalto (testa +right vs -right)
-			local testDist = sw.sx * 0.5 + 6.0
-			local roadOnPlus = pointHitsAnyOBB(sw.cx + sw.rightX * testDist, sw.cz + sw.rightZ * testDist, roadOBBs, 0.5)
-			local roadOnMinus = pointHitsAnyOBB(sw.cx - sw.rightX * testDist, sw.cz - sw.rightZ * testDist, roadOBBs, 0.5)
-			if roadOnPlus == roadOnMinus then
-				continue
-			end
-			local toRoadX = if roadOnPlus then sw.rightX else -sw.rightX
-			local toRoadZ = if roadOnPlus then sw.rightZ else -sw.rightZ
+	flushAllPending(pendingByCat, catFolders)
 
-			-- Só coloca em vias suficientemente largas / arteriais
-			local adjRoad: RoadSegInfo? = nil
-			for _, seg in ipairs(roadSegs) do
-				local dx = seg.cx - sw.cx
-				local dz = seg.cz - sw.cz
-				if dx * dx + dz * dz < 1600 and (seg.hasCenterline or seg.sx >= 26.0) then
-					adjRoad = seg
-					break
-				end
-			end
-			if not adjRoad then
-				continue
-			end
-
-			-- Encosta o abrigo na borda externa da calçada (oposta à pista), olhando para a pista
-			local px = sw.cx - toRoadX * 0.5
-			local pz = sw.cz - toRoadZ * 0.5
-			if
-				not pointHitsAnyOBB(px, pz, roadOBBs, 2.5)
-				and not pointHitsAnyOBB(px, pz, buildingOBBs, 4.2)
-				and not nearAnyPoint(px, pz, occupiedSidewalkPts, 12.0)
-				and not nearAnyPoint(px, pz, crosswalkPts, 24.0)
-			then
-				local tmpl = busStops[(bit32.rshift(h, 6) % #busStops) + 1]
-				local bs = acquireProp(tmpl, 1.0, "std")
-				local pos = Vector3.new(px, 0.22, pz)
-				bs:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(toRoadX, 0, toRoadZ)))
-				table.insert(pendingByCat[CAT_SIDEWALKS], bs)
-				table.insert(placedBusPts, { x = px, z = pz })
-				table.insert(occupiedSidewalkPts, { x = px, z = pz })
-				counter.count += 1
-				checkYield(counter, batchLimit, pendingByCat, catFolders)
-			end
-		end
-	end
-
-	-- Elemento 4: Bancos e lixeiras urbanas nas calçadas e parques
-	local benchModel = catalog.benchModel
-	local trashModel = catalog.trashBinModel
-	local placedBenchPts: { Point2D } = {}
-	local placedTrashPts: { Point2D } = {}
-	if benchModel or trashModel then
-		for _, sw in ipairs(sidewalkSegs) do
-			if #placedBenchPts >= MAX_BENCHES_PER_TILE and #placedTrashPts >= MAX_TRASH_BINS_PER_TILE then
-				break
-			end
-			if sw.sz < 36.0 then
-				continue
-			end
-			local h = hashCoord(sw.cx + 1.3, sw.cz - 1.7)
-			local testDist = sw.sx * 0.5 + 5.5
-			local roadOnPlus = pointHitsAnyOBB(sw.cx + sw.rightX * testDist, sw.cz + sw.rightZ * testDist, roadOBBs, 0.5)
-			local roadOnMinus = pointHitsAnyOBB(sw.cx - sw.rightX * testDist, sw.cz - sw.rightZ * testDist, roadOBBs, 0.5)
-			if roadOnPlus == roadOnMinus then
-				continue
-			end
-			local toRoadX = if roadOnPlus then sw.rightX else -sw.rightX
-			local toRoadZ = if roadOnPlus then sw.rightZ else -sw.rightZ
-
-			-- Banco de calçada
-			if benchModel and #placedBenchPts < MAX_BENCHES_PER_TILE and (h % 100) < 16 and not nearAnyPoint(sw.cx, sw.cz, placedBenchPts, 130.0) then
-				local px = sw.cx - toRoadX * 1.4
-				local pz = sw.cz - toRoadZ * 1.4
-				if
-					not pointHitsAnyOBB(px, pz, roadOBBs, 1.8)
-					and not pointHitsAnyOBB(px, pz, buildingOBBs, 2.8)
-					and not nearAnyPoint(px, pz, occupiedSidewalkPts, 8.0)
-				then
-					local bench = acquireProp(benchModel, 1.0, "std")
-					local pos = Vector3.new(px, 0.22, pz)
-					bench:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(toRoadX, 0, toRoadZ)))
-					table.insert(pendingByCat[CAT_SIDEWALKS], bench)
-					table.insert(placedBenchPts, { x = px, z = pz })
-					table.insert(occupiedSidewalkPts, { x = px, z = pz })
-					counter.count += 1
-					checkYield(counter, batchLimit, pendingByCat, catFolders)
-				end
-			elseif trashModel and #placedTrashPts < MAX_TRASH_BINS_PER_TILE and (h % 100) >= 16 and (h % 100) < 38 and not nearAnyPoint(sw.cx, sw.cz, placedTrashPts, 90.0) then
-				local px = sw.cx + sw.dirX * (sw.sz * 0.28) + toRoadX * 1.6
-				local pz = sw.cz + sw.dirZ * (sw.sz * 0.28) + toRoadZ * 1.6
-				if
-					not pointHitsAnyOBB(px, pz, roadOBBs, 1.0)
-					and not pointHitsAnyOBB(px, pz, buildingOBBs, 2.0)
-					and not nearAnyPoint(px, pz, occupiedSidewalkPts, 5.0)
-				then
-					local bin = acquireProp(trashModel, 1.0, "std")
-					bin:PivotTo(CFrame.new(px, 0.22, pz) * CFrame.Angles(0, sw.yaw, 0))
-					table.insert(pendingByCat[CAT_SIDEWALKS], bin)
-					table.insert(placedTrashPts, { x = px, z = pz })
-					table.insert(occupiedSidewalkPts, { x = px, z = pz })
-					counter.count += 1
-					checkYield(counter, batchLimit, pendingByCat, catFolders)
-				end
-			end
-		end
-	end
-
-	-- Elemento 5: Arbustos e folhagem baixa ao redor das árvores em áreas verdes
-	local bushes = catalog.bushes
-	local placedBushes = 0
-	if #bushes > 0 and #parkTreePts > 0 then
-		for _, tp in ipairs(parkTreePts) do
-			if placedBushes >= MAX_BUSHES_PER_TILE then
-				break
-			end
-			local h = hashCoord(tp.x, tp.z)
-			if (h % 100) < 55 then
-				local countForTree = if (bit32.rshift(h, 5) % 3) == 0 then 2 else 1
-				for bi = 1, countForTree do
-					if placedBushes >= MAX_BUSHES_PER_TILE then
-						break
-					end
-					local subH = hashCoord(tp.x + bi * 3.7, tp.z - bi * 2.9)
-					local ang = ((subH % 360) / 180) * math.pi
-					local dist = 6.0 + (bit32.rshift(subH, 9) % 40) * 0.1
-					local bx = tp.x + math.cos(ang) * dist
-					local bz = tp.z + math.sin(ang) * dist
-
-					if
-						not pointHitsAnyOBB(bx, bz, roadOBBs, 3.0)
-						and not pointHitsAnyOBB(bx, bz, buildingOBBs, 2.5)
-					then
-						local tmpl = bushes[(bit32.rshift(subH, 3) % #bushes) + 1]
-						local sc = BUSH_SCALES[(bit32.rshift(subH, 12) % #BUSH_SCALES) + 1]
-						local bushYaw = ((bit32.rshift(subH, 15) % 360) / 180) * math.pi
-						local bush = acquireProp(tmpl, sc.factor, sc.tag)
-						bush:PivotTo(CFrame.new(bx, 0, bz) * CFrame.Angles(0, bushYaw, 0))
-						table.insert(pendingByCat[CAT_GROUND], bush)
-						placedBushes += 1
-						counter.count += 1
-						checkYield(counter, batchLimit, pendingByCat, catFolders)
-					end
-				end
-			end
-		end
-	end
-
-	for cid, bkt in pairs(pendingByCat) do
-		if #bkt > 0 then
-			flushBucketToFolder(bkt, catFolders[cid] or catFolders[4])
-		end
-	end
-
-	return model, n
+	return model, n, roadGraph
 end
 
 return CityTileCodec
