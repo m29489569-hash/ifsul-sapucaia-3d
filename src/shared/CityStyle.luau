@@ -49,4 +49,93 @@ CityStyle.Categories = {
 	[4] = "Buildings",
 }
 
+-- Limites e parâmetros de decodificação IFC2 / IFC3
+CityStyle.InvalidGraphIndex = 0xFFFF
+CityStyle.GraphDecodeYieldStep = 32
+CityStyle.MaxParkedCarsPerTile = 16
+CityStyle.MaxTrafficLightsPerTile = 12
+CityStyle.LegacyMaxParkedCarsPerTile = 12
+CityStyle.LegacyMaxTrafficLightsPerTile = 6
+CityStyle.MaxBusStopsPerTile = 2
+CityStyle.MaxBenchesPerTile = 6
+CityStyle.MaxTrashBinsPerTile = 8
+CityStyle.MaxBushesPerTile = 40
+
+-- Enums e bitflags do grafo viário IFC3 (espelhados em tools/city/codec.py)
+CityStyle.RoadControlType = {
+	Uncontrolled = 0,
+	Priority = 1,
+	Signalized = 2,
+	Roundabout = 3,
+	TileBorder = 4,
+}
+
+CityStyle.RoadControlTypeNames = {
+	[0] = "uncontrolled",
+	[1] = "priority",
+	[2] = "signalized",
+	[3] = "roundabout",
+	[4] = "tile_border",
+}
+
+CityStyle.RoadClass = {
+	Unknown = 0,
+	Motorway = 1,
+	Trunk = 2,
+	Primary = 3,
+	Secondary = 4,
+	Tertiary = 5,
+	Residential = 6,
+	LivingStreet = 7,
+	Unclassified = 8,
+	Service = 9,
+	Track = 10,
+}
+
+CityStyle.RoadClassNames = {
+	[0] = "unknown",
+	[1] = "motorway",
+	[2] = "trunk",
+	[3] = "primary",
+	[4] = "secondary",
+	[5] = "tertiary",
+	[6] = "residential",
+	[7] = "living_street",
+	[8] = "unclassified",
+	[9] = "service",
+	[10] = "track",
+}
+
+CityStyle.RoadEdgeFlags = {
+	IsOneway = 1,
+	OnewayBackward = 2,
+	AllowsParking = 4,
+	IsBridge = 8,
+	IsRoundabout = 16,
+	IsLink = 32,
+	IsUnpaved = 64,
+	HasSidewalk = 128,
+}
+
+CityStyle.TurnRestrictionFlags = {
+	IsProhibited = 1,
+	FromBackward = 2,
+	ToBackward = 4,
+	MotorVehicleOnly = 8,
+}
+
+CityStyle.CrosswalkFlags = {
+	HasStopLine = 1,
+	HasZebra = 2,
+}
+
+CityStyle.ParkedSlotFlags = {
+	SideLeft = 1,
+	IsParallel = 2,
+}
+
+CityStyle.TrafficLightFlags = {
+	IsCantilever = 1,
+}
+
 return CityStyle
