@@ -112,11 +112,12 @@ local function ensureInitialized()
 					wsFolder.Parent = cityRoot
 				end
 
+				-- Tiles persistidos no place (de sessões de edição) não possuem grafo viário registrado.
+				-- Remove-os para que o streaming os reconstrua com o grafo IFC3 + props de tráfego atuais.
 				local loaded: { [string]: Model } = {}
 				for _, child in ipairs((wsFolder :: Folder):GetChildren()) do
 					if child:IsA("Model") then
-						child.ModelStreamingMode = Enum.ModelStreamingMode.Default
-						loaded[child.Name] = child
+						child:Destroy()
 					end
 				end
 

@@ -170,6 +170,7 @@ local campusBoundsMaxX = 0
 local campusBoundsMinZ = 0
 local campusBoundsMaxZ = 0
 local campusDefs: { CampusPolylineDef } = {}
+local graphVersion = 0
 
 local function makeTileUid(cityName: string, tileKey: string): string
 	return cityName .. ":" .. tileKey
@@ -739,7 +740,13 @@ function RoadGraphManager.Init()
 	rebuildCampusAnchors()
 end
 
+-- Contador monotônico incrementado a cada alteração topológica (usado para invalidar caches de snapshot).
+function RoadGraphManager.GetVersion(): number
+	return graphVersion
+end
+
 function RoadGraphManager.Reset()
+	graphVersion += 1
 	table.clear(registeredTiles)
 	table.clear(nodesByKey)
 	table.clear(edgesByKey)
@@ -763,6 +770,7 @@ function RoadGraphManager.UnregisterTile(cityName: string, tileKey: string)
 		return
 	end
 	registeredTiles[tileUid] = nil
+	graphVersion += 1
 
 	for _, eKey in ipairs(state.edgeKeys) do
 		local ae = edgesByKey[eKey]
@@ -1013,6 +1021,7 @@ function RoadGraphManager.RegisterTile(cityName: string, tileKey: string, graph:
 	end
 
 	registeredTiles[tileUid] = state
+	graphVersion += 1
 
 	-- 7) Conflaciona com as 9 ruas-âncora do câmpus se o tile intercepta a área do câmpus
 	if touchesCampus then

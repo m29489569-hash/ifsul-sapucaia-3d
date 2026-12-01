@@ -2,6 +2,7 @@
 -- Decodificador dos formatos binários IFC2 (legado) e IFC3 (SoA + grafo viário + metadados explícitos, Zstd + Base64)
 -- por tile de 500m. Inclui catálogo de modelos prontos do Roblox, pool de reutilização e orçamento por frame.
 
+local CollectionService = game:GetService("CollectionService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -820,6 +821,9 @@ local function placeIFC3TrafficLights(
 		local tmpl: Model? = if spot.isCantilever then (trafCant or trafPed) else (trafPed or trafCant)
 		if tmpl then
 			local tl = acquireProp(tmpl, 1.0, "std")
+			if not CollectionService:HasTag(tl, "IFSulTrafficLight") then
+				CollectionService:AddTag(tl, "IFSulTrafficLight")
+			end
 			local pos = Vector3.new(spot.x, 0.22, spot.z)
 			local fwd = Vector3.new(math.sin(spot.yaw), 0, math.cos(spot.yaw))
 			tl:PivotTo(CFrame.lookAt(pos, pos + fwd))
@@ -955,6 +959,9 @@ local function placeLegacyTrafficLights(
 				and not nearAnyPoint(px, pz, occupiedSidewalkPts, 5.0)
 			then
 				local tl = acquireProp(tmpl, 1.0, "std")
+				if not CollectionService:HasTag(tl, "IFSulTrafficLight") then
+					CollectionService:AddTag(tl, "IFSulTrafficLight")
+				end
 				local pos = Vector3.new(px, 0.22, pz)
 				tl:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(intoX, 0, intoZ)))
 				table.insert(pendingByCat[CAT_ROADS], tl)

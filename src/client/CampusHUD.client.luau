@@ -474,6 +474,7 @@ end
 
 local function applyLocalLighting(night: boolean)
 	isNight = night
+	Lighting:SetAttribute("IFSulIsNight", night) -- consumido pelo sistema de tráfego (faróis/lanternas)
 	local preset = if night then Config.Lighting.Night else Config.Lighting.Day
 	Lighting.ClockTime = preset.ClockTime
 	Lighting.Brightness = preset.Brightness
