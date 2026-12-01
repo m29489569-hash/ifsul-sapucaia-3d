@@ -1,4 +1,4 @@
-"""Orquestrador do pipeline de cidades: fetch -> project -> roads -> buildings -> tiles IFC2."""
+"""Orquestrador do pipeline de cidades: fetch -> project -> roads -> buildings -> tiles IFC3."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from .codec import (
     CAT_BUILDINGS,
     CAT_GROUND,
     CAT_ROADS,
+    CAT_SIDEWALKS,
     FLAG_CAN_QUERY,
     FLAG_COLLIDE,
     FLAG_DETAIL,
@@ -26,6 +27,7 @@ from .codec import (
     PART_WEDGE,
     STUDS_PER_METER,
     TilePart,
+    TileRoadGraph,
     encode_tile_b64,
 )
 from .fetch import fetch_city_data
@@ -201,10 +203,12 @@ def _enforce_tile_budget(t_parts: list[TilePart], max_parts: int = 6000) -> list
     # 2) Converte pares de telhados Wedge em laje unica se ainda exceder max_parts
     out: list[TilePart] = []
     skip_next_wedge = False
-    for p in trimmed:
-        if len(out) + (len(trimmed) - len(out)) <= max_parts:
-            out.append(p)
-            continue
+    n_trimmed = len(trimmed)
+    for idx, p in enumerate(trimmed):
+        remaining = n_trimmed - idx
+        if len(out) + remaining <= max_parts:
+            out.extend(trimmed[idx:])
+            break
         if p.category == CAT_BUILDINGS and p.part_type == PART_WEDGE:
             if skip_next_wedge:
                 skip_next_wedge = False
@@ -230,7 +234,21 @@ def _enforce_tile_budget(t_parts: list[TilePart], max_parts: int = 6000) -> list
             )
         else:
             out.append(p)
-    return out
+
+    if len(out) <= max_parts:
+        return out
+
+    # 3) Ultimo recurso: prioriza manter piso/vias e corta excesso de calcadas/edificios secundarios
+    non_bld = [p for p in out if p.category not in (CAT_BUILDINGS, CAT_SIDEWALKS)]
+    if len(non_bld) < max_parts:
+        sidewalks = [p for p in out if p.category == CAT_SIDEWALKS]
+        buildings = [p for p in out if p.category == CAT_BUILDINGS]
+        keep_bld = max(0, max_parts - len(non_bld))
+        if keep_bld >= len(buildings):
+            keep_sw = max_parts - len(non_bld) - len(buildings)
+            return [*non_bld, *buildings, *sidewalks[:keep_sw]]
+        return [*non_bld, *buildings[:keep_bld]]
+    return out[:max_parts]
 
 
 def _load_skip_tile_keys(skip_cities: list[str]) -> set[tuple[int, int]]:
@@ -300,7 +318,7 @@ def run_build(
         rec["geom"] = calib.apply(rec["geom"])
 
     campus_poly = Polygon(campus_data["perimeter"])
-    road_out = build_roads(road_records, boundary_xz, campus_data)
+    road_out = build_roads(road_records, boundary_xz, campus_data, tile_size_m=tile_size_m)
     bld_parts, bld_polys, bld_stats = build_buildings(
         building_records=building_records,
         boundary_xz=boundary_xz,
@@ -315,6 +333,7 @@ def run_build(
         road_out=road_out,
         boundary_xz=boundary_xz,
         building_polys=bld_polys,
+        tile_size_m=tile_size_m,
     )
 
     all_parts = [*road_out.parts, *bld_parts, *furniture_parts]
@@ -364,18 +383,37 @@ def run_build(
 
     tile_entries = []
     total_parts = 0
+    total_raw_bytes = 0
     total_b64_bytes = 0
-    for (tx, tz) in sorted(buckets.keys()):
-        t_parts = _enforce_tile_budget(buckets[(tx, tz)], max_parts=6000)
-        if not t_parts:
+    tile_graph_totals = {
+        "tile_nodes": 0,
+        "tile_edges": 0,
+        "tile_turn_restrictions": 0,
+        "tile_crosswalks": 0,
+        "tile_parked_slots": 0,
+        "tile_traffic_lights": 0,
+    }
+    all_tile_keys = sorted(set(buckets.keys()) | set(road_out.tile_graphs.keys()))
+    for (tx, tz) in all_tile_keys:
+        t_parts = _enforce_tile_budget(buckets.get((tx, tz), []), max_parts=6000)
+        eff_graph = road_out.tile_graphs.get((tx, tz))
+        if not t_parts and (eff_graph is None or (not eff_graph.nodes and not eff_graph.edges)):
             continue
+        if eff_graph is None:
+            eff_graph = TileRoadGraph()
         ox_m = (tx + 0.5) * tile_size_m
         oz_m = (tz + 0.5) * tile_size_m
         ox_s = ox_m * STUDS_PER_METER
         oz_s = oz_m * STUDS_PER_METER
-        b64, _ = encode_tile_b64(tx, tz, ox_s, oz_s, t_parts)
+        b64, raw_bytes = encode_tile_b64(tx, tz, ox_s, oz_s, t_parts, road_graph=eff_graph)
         tkey = f"{tx}_{tz}"
         (tiles_dir / f"{tkey}.b64").write_text(b64, encoding="ascii")
+        n_nodes = len(eff_graph.nodes)
+        n_edges = len(eff_graph.edges)
+        n_turns = len(eff_graph.turn_restrictions)
+        n_cws = len(eff_graph.crosswalks)
+        n_parked = len(eff_graph.parked_slots)
+        n_lights = len(eff_graph.traffic_lights)
         tile_entries.append(
             {
                 "key": tkey,
@@ -384,11 +422,26 @@ def run_build(
                 "center_x_studs": round(ox_s, 2),
                 "center_z_studs": round(oz_s, 2),
                 "parts": len(t_parts),
+                "raw_bytes": raw_bytes,
+                "b64_bytes": len(b64),
                 "bytes_b64": len(b64),
+                "nodes": n_nodes,
+                "edges": n_edges,
+                "turn_restrictions": n_turns,
+                "crosswalks": n_cws,
+                "parked_slots": n_parked,
+                "traffic_lights": n_lights,
             }
         )
         total_parts += len(t_parts)
+        total_raw_bytes += raw_bytes
         total_b64_bytes += len(b64)
+        tile_graph_totals["tile_nodes"] += n_nodes
+        tile_graph_totals["tile_edges"] += n_edges
+        tile_graph_totals["tile_turn_restrictions"] += n_turns
+        tile_graph_totals["tile_crosswalks"] += n_cws
+        tile_graph_totals["tile_parked_slots"] += n_parked
+        tile_graph_totals["tile_traffic_lights"] += n_lights
 
     elapsed_s = time.perf_counter() - t0
     area_km2 = max(0.01, boundary_xz.area / 1_000_000.0)
@@ -400,10 +453,12 @@ def run_build(
 
     index_obj = {
         "city": city_id,
+        "format": "IFC3",
         "tile_size_m": tile_size_m,
         "tile_size_studs": round(tile_size_m * STUDS_PER_METER, 4),
         "total_parts": total_parts,
         "total_tiles": len(tile_entries),
+        "total_raw_bytes": total_raw_bytes,
         "total_b64_bytes": total_b64_bytes,
         "calibration": {
             "dx_m": round(calib.dx_m, 3),
@@ -415,6 +470,7 @@ def run_build(
         },
         "counts": {
             **road_out.stats,
+            **tile_graph_totals,
             **furniture_stats,
             **bld_stats,
             **tree_stats,
@@ -434,7 +490,7 @@ def run_build(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Gera tiles IFC2 para uma cidade")
+    parser = argparse.ArgumentParser(description="Gera tiles IFC3 para uma cidade")
     parser.add_argument("--city", required=True, help="ID da cidade em cities.json")
     parser.add_argument("--skip-grass-cities", default="", help="Cidades vizinhas cuja grama de tile compartilhado nao deve ser duplicada (sep. por virgula)")
     parser.add_argument("--recalibrate", action="store_true", help="Forca recalibracao pelas ruas-ancora")
@@ -449,6 +505,7 @@ def main() -> None:
     print(f"city={idx['city']} time={res['elapsed_s']}s area={cnt['area_km2']}km2")
     print(f"calib: dx={cal['dx_m']}m dz={cal['dz_m']}m rot={cal['dtheta_deg']}deg rms={cal['rms_residual_m']}m samples={cal['matched_samples']} streets={len(cal['matched_streets'])}")
     print(f"roads: segs={cnt['segments']} junc={cnt['junction_nodes']} sidewalks={cnt['sidewalk_parts']} stripes={cnt['lane_stripes']} xwalks={cnt.get('crosswalk_bars', 0)} poles={cnt.get('streetlights', 0)} st_trees={cnt.get('street_trees', 0)} snaps={cnt['snapped_to_anchor']} dup_drop={cnt['dropped_duplicate_anchor']}")
+    print(f"graph: nodes={cnt.get('graph_nodes', 0)} edges={cnt.get('graph_edges', 0)} border_nodes={cnt.get('tile_border_nodes', 0)} turns={cnt.get('graph_turn_restrictions', 0)} cws={cnt.get('graph_crosswalks', 0)} parked={cnt.get('graph_parked_slots', 0)} lights={cnt.get('graph_traffic_lights', 0)}")
     max_tile = max((t["parts"] for t in idx["tiles"]), default=0)
     print(f"buildings: kept={cnt['kept_buildings']} parts={cnt['building_parts']} trees={cnt['trees']} tree_parts={cnt['tree_parts']} drop_small={cnt['dropped_small']} drop_road_campus={cnt['dropped_campus_or_road']} post_drop={cnt.get('post_filter_dropped', 0)}")
     print(f"output: tiles={idx['total_tiles']} total_parts={idx['total_parts']} max_tile_parts={max_tile} b64_kb={idx['total_b64_bytes']//1024} parts/km2={cnt['parts_per_km2']} est_sapucaia_urban(25km2)={cnt['parts_per_km2']*25}")
