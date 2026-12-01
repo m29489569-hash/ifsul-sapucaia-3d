@@ -10,7 +10,9 @@ local Workspace = game:GetService("Workspace")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CityStyle = require(IFSulFolder:WaitForChild("CityStyle"))
+local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local CityTileCodec = require(script.Parent:WaitForChild("CityTileCodec"))
+local RoadGraphManager = require(script.Parent:WaitForChild("RoadGraphManager"))
 
 export type TileMeta = {
 	key: string,
@@ -79,6 +81,7 @@ local function ensureInitialized()
 		return
 	end
 	initialized = true
+	RoadGraphManager.Init()
 
 	local cityRoot = Workspace:FindFirstChild("IFSul_City") :: Folder?
 	if not cityRoot then
@@ -164,11 +167,15 @@ local function loadSingleTile(entry: CityEntry, meta: TileMeta, budget: CityTile
 	end
 
 	entry.loading[meta.key] = true
-	local ok, modelOrErr = pcall(CityTileCodec.DecodeAndBuildTile, entry.folder, meta.key, tileVal.Value, budget)
+	local ok, modelOrErr, _partCount, tileGraph =
+		pcall(CityTileCodec.DecodeAndBuildTile, entry.folder, meta.key, tileVal.Value, budget)
 	entry.loading[meta.key] = nil
 
 	if ok and typeof(modelOrErr) == "Instance" and modelOrErr:IsA("Model") then
 		entry.loaded[meta.key] = modelOrErr
+		if type(tileGraph) == "table" then
+			RoadGraphManager.RegisterTile(entry.name, meta.key, tileGraph :: RoadGraph.TileRoadGraph)
+		end
 		return modelOrErr
 	else
 		warn("[CityManager] Falha ao decodificar tile", entry.name, meta.key, modelOrErr)
@@ -232,6 +239,7 @@ function CityManager.StepStreaming(positions: { Vector3 }): number
 	for _, item in ipairs(toUnload) do
 		if item.entry.loaded[item.key] == item.model then
 			item.entry.loaded[item.key] = nil
+			RoadGraphManager.UnregisterTile(item.entry.name, item.key)
 			CityTileCodec.ReleaseModel(item.model, streamBudget)
 		end
 	end
@@ -525,14 +533,28 @@ function CityManager.ResolveSafeLanding(
 
 	if hitBuilding or preferRoad or groundY == nil then
 		local searchRadiusStuds = if hitBuilding then 260 * Config.STUDS_PER_METER else 95 * Config.STUDS_PER_METER
-		local rx, rz = findNearestCityRoadPoint(xStuds, zStuds, searchRadiusStuds)
-		if rx and rz then
-			local checkY, checkInst = raycastGround(rx, rz, params)
+		local resolved = false
+		local graphHit = RoadGraphManager.FindNearestEdgeXZ(xStuds, zStuds, searchRadiusStuds)
+		if graphHit then
+			local checkY, checkInst = raycastGround(graphHit.pointX, graphHit.pointZ, params)
 			if not isInsideBuildingsFolder(checkInst) then
-				xStuds = rx
-				zStuds = rz
+				xStuds = graphHit.pointX
+				zStuds = graphHit.pointZ
 				groundY = checkY
 				hitBuilding = false
+				resolved = true
+			end
+		end
+		if not resolved then
+			local rx, rz = findNearestCityRoadPoint(xStuds, zStuds, searchRadiusStuds)
+			if rx and rz then
+				local checkY, checkInst = raycastGround(rx, rz, params)
+				if not isInsideBuildingsFolder(checkInst) then
+					xStuds = rx
+					zStuds = rz
+					groundY = checkY
+					hitBuilding = false
+				end
 			end
 		end
 	end
