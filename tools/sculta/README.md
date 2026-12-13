@@ -44,7 +44,7 @@ npx -y sculta-3d@0.4.6 lint tools/sculta/scripts/parada_onibus.sculta
 | --- | --- |
 | Unidade | **Metros** no script (mesma de `data/*.json`). Não usar `units()` nem converter para studs. |
 | Escala no Studio | Importer com **Scale Unit = Meter** → 25/7 studs por metro (1 stud = 0,28 m). |
-| Eixos | No script: Z para cima, **+Y = frente**. O GLB sai Y-up (`[x, z, -y]`), então a frente fica em **-Z** (LookVector). |
+| Eixos | No script: Z para cima, **-Y = frente**, que vira **-Z** (LookVector) no Studio. O Importer gira o GLB 180°: `(x, y, z)` do script vira `(-x, z, y)` no modelo. |
 | Origem | Centro da base, no chão. |
 | Formato | `.glb`, exportado com `--scene`. |
 | Partes | Uma parte nomeada por cor/material; cada uma vira um MeshPart. |
@@ -56,14 +56,14 @@ npx -y sculta-3d@0.4.6 lint tools/sculta/scripts/parada_onibus.sculta
 1. **File → Import** e escolha `tools/sculta/out/<nome>.glb`.
 2. Em **File Geometry**, defina **Scale Unit = Meter** (o padrão é Studs e o modelo sai pequeno). Scale Factor = 1.
 3. Deixe **Merge Meshes desligado** e **Anchored ligado**. World Forward = Front, World Up = Top (padrões).
-4. Importe. O Studio envia as malhas como assets para a sua conta.
+4. Importe. O Studio envia as malhas como assets para a sua conta (há `rbxassetid` mesmo com **Upload to Roblox** desmarcado, que só evita adicioná-las ao inventário). O modelo aparece perto da câmera: posicione-o depois.
 5. **Escala:** selecione o Model e rode na Command Bar; compare com o tamanho impresso pelo `build.py`.
    ```lua
    print(game.Selection:Get()[1]:GetExtentsSize())
    ```
-6. **Orientação:** a base deve estar no chão e o teto em cima. Na parada, o lado aberto é a frente (-Z do modelo) e a placa fica no lado +X.
+6. **Orientação:** a base deve estar no chão e o teto em cima. Na parada, o lado aberto é a frente (-Z do modelo) e a placa fica no lado +X do Studio.
 7. **Cor e material:** aplique no Studio (ver abaixo), sem depender dos materiais do GLB.
-8. **Colisão:** em Properties → `CollisionFidelity`, use `Box` em peças maciças e `PreciseConvexDecomposition` em peças vazadas (a `estrutura`). Ligue **Model → Collision Geometry** (ou Studio Settings → Physics → Show Decomposition Geometry) e caminhe por dentro em Play.
+8. **Colisão:** peças vazadas (a `estrutura`) precisam de `Default` ou `PreciseConvexDecomposition`; `Box` fecha o vão do abrigo. Peças maciças podem usar `Box`. Confira caminhando por dentro em Play.
 9. Guarde o modelo fora de `Workspace.IFSul_Campus` (essa pasta é reconstruída pelo `CampusBuilder`).
 
 ### Cores da parada de ônibus
@@ -74,13 +74,17 @@ Com o Model importado selecionado, na Command Bar:
 local S={estrutura={Color3.fromRGB(51,56,61),Enum.Material.Metal},poste_placa={Color3.fromRGB(51,56,61),Enum.Material.Metal},cobertura={Color3.fromRGB(47,158,65),Enum.Material.SmoothPlastic},fundo={Color3.fromRGB(217,222,224),Enum.Material.SmoothPlastic},banco={Color3.fromRGB(140,92,51),Enum.Material.Wood},placa={Color3.fromRGB(20,82,179),Enum.Material.SmoothPlastic}} for _,p in game.Selection:Get()[1]:GetDescendants() do if p:IsA("MeshPart") then local i=p while i do local s=S[(i.Name:gsub("_Node$",""))] if s then p.Color=s[1] p.Material=s[2] break end i=i.Parent end end end
 ```
 
+## Testado no Studio (13/12/2026)
+
+Importação da parada com Scale Unit = Meter: tamanho 14,64 × 9,36 × 6,79 studs (igual ao previsto), origem no chão e frente em -Z. Os materiais do GLB **não chegam**: tudo entra cinza. No Studio em português, `Meter` aparece como "Medidor" e `Studs` como "Quadrícula"; o aviso sobre a razão 25:7 ao escolher a unidade é esperado. Colisão conferida por consulta espacial em modo Edit, não em Play.
+
 ## Modelo para uma peça nova
 
 Salve em `scripts/<nome>.sculta`:
 
 ```text
 # <Nome da peça>
-# Unidade: metros. Z = cima, +Y = frente. Origem: centro da base.
+# Unidade: metros. Z = cima, -Y = frente. Origem: centro da base.
 
 # --- Parâmetros ---
 largura = 1.0
