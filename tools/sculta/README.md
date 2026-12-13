@@ -51,7 +51,23 @@ npx -y sculta-3d@0.4.6 lint tools/sculta/scripts/parada_onibus.sculta
 | Polígonos | Limite do Roblox: 20.000 triângulos por malha. Meta do projeto: até 2.000 por prop (mobile). Cilindros com `segs=12`. |
 | Geometria | Watertight (`--strict`), sem espessura zero, `lint` sem avisos. |
 
-## Importar no Roblox Studio
+## Importar pelo MCP do Roblox (sem mouse nem teclado)
+
+```powershell
+python tools/sculta/import_studio.py parada_onibus
+```
+
+Requisitos: um único place aberto em modo Edit e, em **Assistant Settings → MCP Permissions**, a pasta `tools/sculta/out` aprovada para upload, com os escopos `asset:read` e `asset:write`. O script envia o GLB à sua conta (Open Cloud), insere o modelo em `ServerStorage.ScultaModelos` e ajusta escala, giro, cor, origem e ancoragem.
+
+Para ajustar um modelo que já está no place:
+
+```powershell
+python tools/sculta/import_studio.py parada_onibus --ajustar game.ServerStorage.ScultaModelos.parada_onibus
+```
+
+Estado em 13/12/2026: o ajuste foi testado; o envio ainda não, porque a pasta não estava aprovada.
+
+## Importar manualmente no Roblox Studio
 
 1. **File → Import** e escolha `tools/sculta/out/<nome>.glb`.
 2. Em **File Geometry**, defina **Scale Unit = Meter** (o padrão é Studs e o modelo sai pequeno). Scale Factor = 1.
