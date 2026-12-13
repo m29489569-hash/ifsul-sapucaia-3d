@@ -132,13 +132,17 @@ for n, p in parts do
     expected[n] = Vector3.new(table.unpack(spec.parts[n].pos))
 end
 local ca, ce = centroid(actual), centroid(expected)
-local best, bestError
-for quarter = 0, 3 do
-    local rot = CFrame.Angles(0, quarter * math.pi / 2, 0)
-    local err = 0
-    for n in parts do err += (rot * (actual[n] - ca) - (expected[n] - ce)).Magnitude end
-    if not bestError or err < bestError then best, bestError = rot, err end
+-- ângulo de giro (em Y) que melhor alinha as partes; a inserção pode vir em qualquer ângulo
+local dot, cross = 0, 0
+for n in parts do
+    local a, e = actual[n] - ca, expected[n] - ce
+    dot += e.X * a.X + e.Z * a.Z
+    cross += e.X * a.Z - e.Z * a.X
 end
+local best = CFrame.Angles(0, math.atan2(cross, dot), 0)
+local bestError = 0
+for n in parts do bestError += (best * (actual[n] - ca) - (expected[n] - ce)).Magnitude end
+if bestError / spec.count > 0.2 then error("o modelo não corresponde ao GLB (erro " .. bestError / spec.count .. " studs)") end
 -- gira em torno do centroide e leva a origem do script para o centro do chão (0, 0, 0)
 local move = CFrame.new(ce) * best * CFrame.new(-ca)
 model:PivotTo(move * model:GetPivot())
@@ -153,6 +157,13 @@ local _, final = model:GetBoundingBox()
 local folder = game.ServerStorage:FindFirstChild("%s") or Instance.new("Folder")
 folder.Name = "%s"
 folder.Parent = game.ServerStorage
+for _, d in model:GetDescendants() do
+    if d:IsA("PackageLink") then d:Destroy() end
+end
+-- a pasta é do script: uma nova importação substitui o modelo de mesmo nome
+for _, old in folder:GetChildren() do
+    if old ~= model and old.Name == model.Name then old:Destroy() end
+end
 model.Parent = folder
 return ("%%s: %%.2f x %%.2f x %%.2f studs, giro corrigido, erro medio %%.3f"):format(
     model:GetFullName(), final.X, final.Y, final.Z, bestError / spec.count)

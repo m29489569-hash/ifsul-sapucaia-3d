@@ -65,7 +65,9 @@ Para ajustar um modelo que já está no place:
 python tools/sculta/import_studio.py parada_onibus --ajustar game.ServerStorage.ScultaModelos.parada_onibus
 ```
 
-Estado em 13/12/2026: o ajuste foi testado; o envio ainda não, porque a pasta não estava aprovada.
+Testado de ponta a ponta em 13/12/2026. Pelo Open Cloud o modelo chega num ângulo qualquer (o script corrige) e como package (o script remove o `PackageLink`). Cada execução cria um asset novo na sua conta e substitui o modelo de mesmo nome em `ScultaModelos`.
+
+A permissão de upload vale só para `tools/sculta/out`; para revogar, remova a pasta na mesma tela e salve.
 
 ## Importar manualmente no Roblox Studio
 
