@@ -1,0 +1,51 @@
+# Parada de ônibus com abrigo (docs/BACKLOG.md item 1)
+# Unidade: metros. Z = cima, +Y = frente (lado aberto, vira -Z/LookVector no Roblox).
+# Origem: centro da base, no chão.
+
+# --- Parâmetros ---
+largura = 3.2       # X
+profundidade = 1.5  # Y
+altura = 2.5        # topo das colunas
+tubo = 0.10         # seção das colunas
+teto = 0.12         # espessura da cobertura
+beiral = 0.20
+banco_alt = 0.45
+banco_prof = 0.40
+placa_alt = 2.6
+
+px = largura / 2 - tubo / 2
+py = profundidade / 2 - tubo / 2
+
+# --- Colunas e vigas ---
+_coluna = box(tubo, tubo, altura, z0=0)
+estrutura = _coluna | move(-px, -py, 0)
+  | add(_coluna, at=[(px, -py, 0), (-px, py, 0), (px, py, 0)])
+  | add(box(largura, tubo, tubo, at=(0, -py, altura - tubo / 2)))
+  | add(box(largura, tubo, tubo, at=(0, py, altura - tubo / 2)))
+  | add(box(tubo, profundidade, tubo, at=(-px, 0, altura - tubo / 2)))
+  | add(box(tubo, profundidade, tubo, at=(px, 0, altura - tubo / 2)))
+  | mat("metal", color=(0.20, 0.22, 0.24), metallic=0.8, roughness=0.4)
+
+# --- Cobertura ---
+cobertura = box(largura + 2 * beiral, profundidade + 2 * beiral, teto, z0=altura)
+  | bevel(vertical, 0.08)
+  | mat("verde_ifsul", color=(0.18, 0.62, 0.25), roughness=0.6)
+
+# --- Painel de fundo ---
+fundo = box(largura - 2 * tubo, 0.05, 1.6, at=(0, -py, 1.35))
+  | mat("painel", color=(0.85, 0.87, 0.88), roughness=0.5)
+
+# --- Banco (assento + 2 pés) ---
+_pe = box(0.08, banco_prof - 0.08, banco_alt - 0.06, z0=0)
+_by = -py + tubo / 2 + banco_prof / 2
+banco = box(largura - 0.8, banco_prof, 0.06, at=(0, _by, banco_alt - 0.03))
+  | add(_pe, at=[(-largura / 2 + 0.6, _by, 0), (largura / 2 - 0.6, _by, 0)])
+  | mat("madeira", color=(0.55, 0.36, 0.20), roughness=0.8)
+
+# --- Poste e placa (lado +X) ---
+_sx = largura / 2 + beiral + 0.25
+poste_placa = cyl(0.04, placa_alt, segs=12, z0=0)
+  | move(_sx, py, 0)
+  | mat("metal", color=(0.20, 0.22, 0.24), metallic=0.8, roughness=0.4)
+placa = box(0.50, 0.05, 0.50, at=(_sx, py + 0.065, placa_alt - 0.25))
+  | mat("azul_placa", color=(0.08, 0.32, 0.70), roughness=0.4)

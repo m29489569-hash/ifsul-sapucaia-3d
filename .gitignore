@@ -23,3 +23,6 @@ Desktop.ini
 .idea/
 .env
 .env.*
+
+# Sculta: modelos exportados (regeneraveis por tools/sculta/build.py)
+tools/sculta/out/
