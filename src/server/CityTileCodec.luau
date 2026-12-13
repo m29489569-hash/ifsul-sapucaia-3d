@@ -1313,6 +1313,9 @@ function CityTileCodec.DecodeAndBuildTile(
 	local recolor: { [number]: Color3 } = {}
 	local houses: { CityBuildingKit.House } = {}
 	local yardGrid: CityYards.Grid = {}
+	if hasKit then
+		CityYards.AddCampus(yardGrid)
+	end
 
 	local function makeBlock(cf: CFrame, size: Vector3, color: Color3, material: Enum.Material, shadow: boolean): BasePart
 		local p = acquirePart()
@@ -1435,6 +1438,14 @@ function CityTileCodec.DecodeAndBuildTile(
 		local yaw = (buffer.readu16(buf, yawOff + o2) / 65536) * TWO_PI
 
 		if hasKit and catId == CAT_BUILDINGS and pType == PART_BLOCK and bit32.band(flags, FLAG_COLLIDE) ~= 0 then
+			-- o câmpus já tem esta casa: descarta o prédio do tile e os seus detalhes
+			if sy > 3 and CityYards.OverlapsCampusHouse(px, pz, sx, sz, yaw) then
+				i += 1
+				while i < n and buffer.readu8(buf, cOff + i) == CAT_BUILDINGS and bit32.band(buffer.readu8(buf, fOff + i), FLAG_COLLIDE) == 0 do
+					i += 1
+				end
+				continue
+			end
 			dressBuilding(i)
 		end
 

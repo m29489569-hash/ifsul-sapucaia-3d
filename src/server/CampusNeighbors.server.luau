@@ -188,6 +188,13 @@ local function addCityStreets()
 					end
 				end
 			end
+			-- os muros e prédios da cidade já montados também limitam os terrenos daqui
+			local buildings = model:FindFirstChild("Buildings")
+			for _, part in if buildings then buildings:GetChildren() else {} do
+				if part:IsA("Part") and part.CanCollide and part.Size.Y > 2 then
+					CityYards.AddObstacle(grid, part.Position.X, part.Position.Z, part.Size.X, part.Size.Z, yawOf(part))
+				end
+			end
 		end
 	end
 end

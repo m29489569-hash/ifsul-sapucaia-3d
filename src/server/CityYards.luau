@@ -61,6 +61,83 @@ function CityYards.AddObstacle(grid: Grid, cx: number, cz: number, sx: number, s
 	end
 end
 
+-- ===================== Câmpus =====================
+-- Os tiles da cidade não trazem as ruas nem as construções do câmpus: sem isto, muros e prédios
+-- da cidade atravessam a Av. Copacabana e se sobrepõem às casas vizinhas.
+
+type Rect = { cx: number, cz: number, sx: number, sz: number, yaw: number, kind: Kind, house: boolean }
+
+local campusRects: { Rect }? = nil
+
+local function campus(): { Rect }
+	if campusRects then
+		return campusRects
+	end
+	local rects: { Rect } = {}
+	local root = workspace:FindFirstChild("IFSul_Campus")
+	if not root then
+		return rects
+	end
+	local props = root:FindFirstChild("Props")
+	local dressed = props and props:FindFirstChild("CasasVizinhas")
+	for _, inst in root:GetDescendants() do
+		if not inst:IsA("BasePart") or not inst.CanCollide or (dressed and inst:IsDescendantOf(dressed)) then
+			continue
+		end
+		local size = inst.Size
+		local paved = size.Y < 2 and (inst.Material == Enum.Material.Asphalt or inst.Material == Enum.Material.Concrete)
+		if paved or (size.Y > 3 and math.max(size.X, size.Z) < 500) then
+			local _, yaw, _ = inst.CFrame:ToEulerAnglesYXZ()
+			table.insert(rects, {
+				cx = inst.Position.X,
+				cz = inst.Position.Z,
+				sx = size.X,
+				sz = size.Z,
+				yaw = yaw,
+				kind = if paved then "paved" else "solid",
+				house = inst.Parent == props
+					and inst.Material == Enum.Material.SmoothPlastic
+					and size.Y > 3 * S
+					and math.min(size.X, size.Z) > 3 * S,
+			})
+		end
+	end
+	campusRects = rects
+	return rects
+end
+
+function CityYards.AddCampus(grid: Grid)
+	for _, r in campus() do
+		CityYards.AddObstacle(grid, r.cx, r.cz, r.sx, r.sz, r.yaw, r.kind)
+	end
+end
+
+-- O prédio do tile invade uma casa vizinha do câmpus? (teorema do eixo separador, com folga para encostar)
+function CityYards.OverlapsCampusHouse(cx: number, cz: number, sx: number, sz: number, yaw: number): boolean
+	for _, r in campus() do
+		if not r.house then
+			continue
+		end
+		local dx, dz = r.cx - cx, r.cz - cz
+		local separated = false
+		for _, a in { yaw, yaw + math.pi / 2, r.yaw, r.yaw + math.pi / 2 } do
+			local ux, uz = math.cos(a), -math.sin(a)
+			local function radius(w: number, d: number, angle: number): number
+				local t = a - angle
+				return (math.abs(math.cos(t)) * w + math.abs(math.sin(t)) * d) * 0.5
+			end
+			if math.abs(dx * ux + dz * uz) > radius(sx, sz, yaw) + radius(r.sx, r.sz, r.yaw) - 1.5 then
+				separated = true
+				break
+			end
+		end
+		if not separated then
+			return true
+		end
+	end
+	return false
+end
+
 local function blocked(grid: Grid, p: Vector3): boolean
 	-- vias do tile vizinho não estão na grade: a borda do tile conta como obstáculo
 	for _, v in { p.X % TILE, p.Z % TILE } do
