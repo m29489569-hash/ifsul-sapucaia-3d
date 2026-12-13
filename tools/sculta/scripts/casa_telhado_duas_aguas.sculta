@@ -1,0 +1,13 @@
+# Telhado de duas águas com fiadas de telha, cumeeira e oitões
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+_perfil = [(-3,0),(0,1.5),(3,0),(3,0.12),(0,1.62),(-3,0.12)]
+_agua = extrude2d(_perfil, -4, 4) | rot(90,0,0) | rot(0,0,90)
+_fn = box(8, 0.10, 0.05, at=(0,-2.4,0.43), rot=(26.565,0,0))
+  | add(box(8, 0.10, 0.05, at=(0,-1.8,0.73), rot=(26.565,0,0)))
+  | add(box(8, 0.10, 0.05, at=(0,-1.2,1.03), rot=(26.565,0,0)))
+  | add(box(8, 0.10, 0.05, at=(0,-0.6,1.33), rot=(26.565,0,0)))
+telhas = _agua | add(_fn) | add(_fn | mirror(y)) | add(cyl(0.12, 8.06, segs=8, axis=x) | move(0,0,1.60))
+  | mat("telha", color=(0.60, 0.30, 0.22))
+_tri = extrude2d([(-2.96,0.01),(2.96,0.01),(0,1.49)], -0.06, 0.06) | rot(90,0,0) | rot(0,0,90)
+oitao = _tri | move(-3.7,0,0) | add(_tri | move(3.7,0,0)) | mat("oitao", color=(0.90, 0.88, 0.82))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(1.5, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))

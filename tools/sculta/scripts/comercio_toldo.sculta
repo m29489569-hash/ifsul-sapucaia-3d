@@ -1,0 +1,5 @@
+# Toldo/marquise inclinado com saia
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+_p = [(0,0.45),(0,0.53),(-0.90,0.20),(-0.90,0.0),(-0.84,0.0),(-0.84,0.14)]
+lona = extrude2d(_p, -1.6, 1.6) | rot(90,0,0) | rot(0,0,90) | mat("lona", color=(0.70, 0.16, 0.14))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(1.5, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))

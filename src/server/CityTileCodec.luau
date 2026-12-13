@@ -10,6 +10,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CityStyle = require(IFSulFolder:WaitForChild("CityStyle"))
 local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
+local CityBuildingKit = require(script.Parent:WaitForChild("CityBuildingKit"))
 
 local CityTileCodec = {}
 
@@ -464,6 +465,12 @@ function CityTileCodec.ReleaseModel(model: Model, budget: YieldBudget?)
 					end
 					table.insert(bucket, inst :: Model)
 					propPoolCount += 1
+					poolStats.released += 1
+				else
+					poolStats.discarded += 1
+				end
+			elseif cls == "MeshPart" then
+				if CityBuildingKit.Release(inst) then
 					poolStats.released += 1
 				else
 					poolStats.discarded += 1
@@ -1174,6 +1181,22 @@ local function placeSidewalkFurnitureAndBushes(
 	end
 end
 
+-- ===================== Fachadas com o kit de malhas =====================
+
+-- Fachada (+1/-1 no Z local) mais próxima de uma via já decodificada; empate ou sem vias: pelo hash.
+local function streetSide(cf: CFrame, depth: number, roadOBBs: { OBB2D }, seed: number): number
+	local reach = depth * 0.5 + 12
+	for step = 0, 5 do
+		local offset = cf.ZVector * (reach + step * 10)
+		local plus = pointHitsAnyOBB(cf.X + offset.X, cf.Z + offset.Z, roadOBBs, 2)
+		local minus = pointHitsAnyOBB(cf.X - offset.X, cf.Z - offset.Z, roadOBBs, 2)
+		if plus ~= minus then
+			return if plus then 1 else -1
+		end
+	end
+	return if seed % 2 == 0 then 1 else -1
+end
+
 -- ===================== API pública de decodificação =====================
 
 function CityTileCodec.DecodeRoadGraph(b64Payload: string, budget: YieldBudget?): TileRoadGraph?
@@ -1283,7 +1306,9 @@ function CityTileCodec.DecodeAndBuildTile(
 
 	local needFurnitureAnchors = (#catalog.busStops > 0 or catalog.benchModel ~= nil or catalog.trashBinModel ~= nil)
 	local needBushAnchors = (#catalog.bushes > 0)
-	local collectOBBs = (not isIFC3) or needFurnitureAnchors or needBushAnchors
+	local hasKit = CityBuildingKit.IsAvailable()
+	local collectOBBs = (not isIFC3) or needFurnitureAnchors or needBushAnchors or hasKit
+	local replaced: { [number]: boolean } = {}
 	local collectSidewalks = (not isIFC3) or needFurnitureAnchors
 
 	local buildingOBBs: { OBB2D } = {}
@@ -1296,8 +1321,62 @@ function CityTileCodec.DecodeAndBuildTile(
 	local parkTreePts: { Point2D } = {}
 	local occupiedSidewalkPts: { Point2D } = {}
 
+	local function readDetail(j: number): CityBuildingKit.Detail
+		local o2 = j * 2
+		return {
+			index = j,
+			isWedge = buffer.readu8(buf, tOff + j) == PART_WEDGE,
+			material = materials[buffer.readu8(buf, mOff + j)] or Enum.Material.SmoothPlastic,
+			color = Color3.fromRGB(buffer.readu8(buf, rOff + j), buffer.readu8(buf, gOff + j), buffer.readu8(buf, bOff + j)),
+			position = Vector3.new(
+				ox + buffer.readi16(buf, pxOff + o2) / 20,
+				buffer.readi16(buf, pyOff + o2) / 100,
+				oz + buffer.readi16(buf, pzOff + o2) / 20
+			),
+			size = Vector3.new(
+				buffer.readu16(buf, sxOff + o2) / 20,
+				buffer.readu16(buf, syOff + o2) / 100,
+				buffer.readu16(buf, szOff + o2) / 20
+			),
+		}
+	end
+
+	-- Um prédio é o corpo (colide) seguido dos seus detalhes (não colidem).
+	local function dressBuilding(bodyIndex: number)
+		local info = readDetail(bodyIndex)
+		local yaw = (buffer.readu16(buf, yawOff + bodyIndex * 2) / 65536) * TWO_PI
+		local body: CityBuildingKit.Body = {
+			cframe = CFrame.new(info.position) * CFrame.Angles(0, yaw, 0),
+			size = info.size,
+			color = info.color,
+			material = info.material,
+		}
+		local details: { CityBuildingKit.Detail } = {}
+		local j = bodyIndex + 1
+		while j < n and buffer.readu8(buf, cOff + j) == CAT_BUILDINGS and bit32.band(buffer.readu8(buf, fOff + j), FLAG_COLLIDE) == 0 do
+			table.insert(details, readDetail(j))
+			j += 1
+		end
+		local seed = hashCoord(info.position.X, info.position.Z)
+		local meshes: { Instance } = {}
+		local skip = CityBuildingKit.Dress(body, details, seed, function()
+			return streetSide(body.cframe, info.size.Z, roadOBBs, seed)
+		end, meshes)
+		for index in skip do
+			replaced[index] = true
+		end
+		for _, mesh in meshes do
+			table.insert(pendingByCat[CAT_BUILDINGS], mesh)
+			counter.count += 1
+		end
+	end
+
 	local i = 0
 	while i < n do
+		if replaced[i] then
+			i += 1
+			continue
+		end
 		local pType = buffer.readu8(buf, tOff + i)
 		local matId = buffer.readu8(buf, mOff + i)
 		local catId = buffer.readu8(buf, cOff + i)
@@ -1314,6 +1393,10 @@ function CityTileCodec.DecodeAndBuildTile(
 		local sy = buffer.readu16(buf, syOff + o2) / 100
 		local sz = buffer.readu16(buf, szOff + o2) / 20
 		local yaw = (buffer.readu16(buf, yawOff + o2) / 65536) * TWO_PI
+
+		if hasKit and catId == CAT_BUILDINGS and pType == PART_BLOCK and bit32.band(flags, FLAG_COLLIDE) ~= 0 then
+			dressBuilding(i)
+		end
 
 		-- 1) Par de poste (cilindro metálico + luminária neon) -> modelo pronto do Roblox
 		if primaryLamp and catId == CAT_ROADS and matId == MAT_METAL and pType == PART_CYLINDER and (i + 1) < n then

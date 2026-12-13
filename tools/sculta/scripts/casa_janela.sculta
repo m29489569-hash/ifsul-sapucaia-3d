@@ -1,0 +1,10 @@
+# Janela de correr com moldura, divisórias e peitoril
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+moldura = box(1.34, 0.10, 1.14, z0=0) | move(0,-0.05,0)
+  | cut(box(1.18, 0.30, 0.98, z0=0.08) | move(0,-0.05,0))
+  | add(box(0.05, 0.05, 1.00, z0=0.07) | move(0,-0.05,0))
+  | add(box(1.20, 0.05, 0.04, z0=0.66) | move(0,-0.05,0))
+  | add(box(1.46, 0.18, 0.06, z0=0) | move(0,-0.09,0))
+  | mat("moldura", color=(0.94, 0.94, 0.92))
+vidro = box(1.20, 0.03, 1.00, z0=0.07) | move(0,-0.02,0) | mat("vidro", color=(0.18, 0.28, 0.38))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(1.5, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))

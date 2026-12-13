@@ -14,7 +14,7 @@ Versão fixada: `sculta-3d@0.4.6`. O projeto muda rápido; antes de atualizar, r
 
 - Personagens, hordas R15, rigging e animação.
 - Modelagem orgânica (árvores detalhadas, terreno) e texturas pintadas.
-- Prédios, salas e ruas gerados a partir de `data/` (pipelines próprios).
+- Salas do câmpus e ruas geradas a partir de `data/` (pipelines próprios). Os prédios da cidade mantêm o corpo do tile; o Sculta só faz as peças (ver abaixo).
 - Veículos do tráfego (contrato próprio em `src/server/TrafficTemplates.luau`).
 - Scripts Luau.
 
@@ -115,6 +115,21 @@ corpo = box(largura, profundidade, altura, z0=0)
 tampa = box(largura + 0.04, profundidade + 0.04, 0.05, z0=altura)
   | mat("tampa", color=(0.2, 0.2, 0.2))
 ```
+
+## Kit de construções da cidade
+
+`src/server/CityBuildingKit.luau` troca, na decodificação de cada tile, as cunhas e caixas de porta/janela por estas malhas. O corpo do prédio (cor, material, colisão) continua sendo a Part do tile, e nenhum tile precisa ser regerado. Sem os modelos em `ServerStorage.ScultaModelos`, a cidade aparece só com Parts.
+
+| Script | Uso |
+| --- | --- |
+| `casa_telhado_duas_aguas`, `casa_telhado_quatro_aguas` | telhado das casas |
+| `casa_porta`, `casa_janela`, `casa_janela_veneziana`, `casa_chamine` | fachada e churrasqueira das casas |
+| `comercio_porta_enrolar`, `comercio_toldo` | térreo de comércios e galpões |
+| `telhado_caixa_dagua`, `predio_ar_condicionado` | prédios de laje |
+
+Para refazer o kit num place novo, rode `build.py` e depois `import_studio.py <nome>` para cada script da tabela, e **salve o place**: os modelos ficam nele, não no repositório.
+
+O marcador `eixo` de cada script fixa o giro na importação (peças simétricas chegariam em ângulo indefinido); o `import_studio.py` o apaga.
 
 ## Licença
 

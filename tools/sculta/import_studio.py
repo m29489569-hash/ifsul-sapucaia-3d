@@ -148,8 +148,16 @@ local move = CFrame.new(ce) * best * CFrame.new(-ca)
 model:PivotTo(move * model:GetPivot())
 model.WorldPivot = CFrame.identity
 
+-- "eixo" é só o marcador que fixa o giro (peças simétricas); não vai para o jogo
+local marker = parts.eixo
+if marker then
+    parts.eixo = nil
+    marker:Destroy()
+end
 for n, p in parts do
     local c = spec.parts[n].color
+    p.Name = n
+    p.CanCollide = true
     p.Color = Color3.fromRGB(c[1], c[2], c[3])
     p.Anchored = true
 end

@@ -1,0 +1,9 @@
+# Caixa d'água azul sobre base de alvenaria
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+tanque = cyl(0.62, 0.90, segs=12, z0=0.35) | mat("tanque", color=(0.14, 0.38, 0.70))
+tampa = cone(0.68, 0.14, 0.20, segs=12, z0=1.25) | mat("tampa", color=(0.10, 0.30, 0.58))
+base = box(1.20, 1.20, 0.10, z0=0.25)
+  | add(box(0.16, 1.20, 0.26, z0=0) | move(-0.45,0,0))
+  | add(box(0.16, 1.20, 0.26, z0=0) | move(0.45,0,0))
+  | mat("base", color=(0.62, 0.60, 0.57))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(1.5, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))

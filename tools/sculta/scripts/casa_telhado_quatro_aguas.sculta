@@ -1,0 +1,7 @@
+# Telhado de quatro águas com beiral
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+telhas = loft([(0.10, [(-4,-3),(4,-3),(4,3),(-4,3)]), (1.55, [(-1.6,-0.05),(1.6,-0.05),(1.6,0.05),(-1.6,0.05)])])
+  | add(cyl(0.11, 3.3, segs=8, axis=x) | move(0,0,1.55))
+  | mat("telha", color=(0.60, 0.30, 0.22))
+forro = box(8.06, 6.06, 0.12, z0=0) | mat("forro", color=(0.90, 0.88, 0.82))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(1.5, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))
