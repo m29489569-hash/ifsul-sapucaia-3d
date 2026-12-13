@@ -12,7 +12,7 @@ local CityYards = {}
 local S = CityStyle.STUDS_PER_METER
 local CELL = 32
 local TILE = 500 * S
-local TILE_MARGIN = 12 * S -- vias do tile vizinho não estão na grade
+local TILE_MARGIN = 6 * S
 
 local THICK = 0.18 * S
 
@@ -53,13 +53,19 @@ function CityYards.AddObstacle(grid: Grid, cx: number, cz: number, sx: number, s
 end
 
 local function blocked(grid: Grid, p: Vector3): boolean
+	-- vias do tile vizinho não estão na grade: a borda do tile conta como obstáculo
+	for _, v in { p.X % TILE, p.Z % TILE } do
+		if v < TILE_MARGIN or v > TILE - TILE_MARGIN then
+			return true
+		end
+	end
 	local list = grid[cellKey(math.floor(p.X / CELL), math.floor(p.Z / CELL))]
 	if not list then
 		return false
 	end
 	for _, o in list do
 		local dx, dz = p.X - o.cx, p.Z - o.cz
-		if math.abs(dx * o.cos - dz * o.sin) <= o.hx + 0.6 and math.abs(dx * o.sin + dz * o.cos) <= o.hz + 0.6 then
+		if math.abs(dx * o.cos - dz * o.sin) <= o.hx + 0.4 and math.abs(dx * o.sin + dz * o.cos) <= o.hz + 0.4 then
 			return true
 		end
 	end
@@ -67,7 +73,7 @@ local function blocked(grid: Grid, p: Vector3): boolean
 end
 
 local function clear(grid: Grid, a: Vector3, b: Vector3): boolean
-	local steps = math.max(1, math.ceil((b - a).Magnitude / 3))
+	local steps = math.max(1, math.ceil((b - a).Magnitude / 2))
 	for i = 0, steps do
 		if blocked(grid, a:Lerp(b, i / steps)) then
 			return false
@@ -76,25 +82,45 @@ local function clear(grid: Grid, a: Vector3, b: Vector3): boolean
 	return true
 end
 
+-- Até onde o terreno avança a partir de uma face: para na calçada, rua ou construção encontrada
+-- dentro de search; sem nada por perto, fica com a folga padrão.
+local function reach(grid: Grid, search: number, default: number, edge: (number) -> (Vector3, Vector3)): number
+	local d = 0
+	while d < search do
+		if not clear(grid, edge(d + 1)) then
+			return d
+		end
+		d += 1
+	end
+	return default
+end
+
 -- a -> b no chão; out: normal para fora do terreno (frente das malhas).
 local function between(a: Vector3, b: Vector3, y: number, out: Vector3): (CFrame, number)
 	local mid = (a + b) * 0.5 + Vector3.new(0, y, 0)
 	return CFrame.lookAt(mid, mid + out), (b - a).Magnitude
 end
 
+-- Trechos livres de uma divisa: onde já há parede ou o muro do vizinho, não se repete.
+local function runs(grid: Grid, a: Vector3, b: Vector3, draw: (Vector3, Vector3) -> ())
+	local steps = math.max(1, math.ceil((b - a).Magnitude))
+	local first: number? = nil
+	for i = 0, steps + 1 do
+		local free = i <= steps and not blocked(grid, a:Lerp(b, i / steps))
+		if free then
+			first = first or i
+		elseif first then
+			if i - 1 - first >= 2 then
+				draw(a:Lerp(b, first / steps), a:Lerp(b, (i - 1) / steps))
+			end
+			first = nil
+		end
+	end
+end
+
 local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBlock, out: { Instance })
 	local body, seed = house.body, house.seed
 	local pos = body.cframe.Position
-	for _, v in { pos.X, pos.Z } do
-		local local_ = v % TILE
-		if local_ < TILE_MARGIN or local_ > TILE - TILE_MARGIN then
-			return
-		end
-	end
-	if seed % 6 == 0 then
-		return -- algumas casas dão direto para o gramado
-	end
-
 	local ground = pos.Y - body.size.Y * 0.5
 	local forward = body.cframe.ZVector * house.side
 	local right = body.cframe.XVector
@@ -103,23 +129,24 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 		return base + right * x + forward * z
 	end
 
-	local facade = body.size.Z * 0.5
-	local halfW, front = 0, 0
-	for _, margin in { 0.9 * S, 0 } do
-		for _, setback in { 4 * S, 3 * S, 2 * S, 1.3 * S } do
-			local hw, z = body.size.X * 0.5 + margin, facade + setback
-			if clear(grid, at(-hw, z), at(hw, z)) and clear(grid, at(0, facade + 2), at(0, z)) then
-				halfW, front = hw, z
-				break
-			end
-		end
-		if front > 0 then
-			break
-		end
-	end
-	if front == 0 or halfW * 2 < 3.5 * S then
-		return
-	end
+	-- O terreno: retângulo que cresce da casa até a calçada em cada direção
+	local halfW, facade = body.size.X * 0.5, body.size.Z * 0.5
+	local front = facade
+		+ reach(grid, 16 * S, 4 * S, function(d)
+			return at(-halfW, facade + d), at(halfW, facade + d)
+		end)
+	local left = -halfW
+		- reach(grid, 10 * S, 3 * S, function(d)
+			return at(-halfW - d, -facade), at(-halfW - d, front)
+		end)
+	local rightX = halfW
+		+ reach(grid, 10 * S, 3 * S, function(d)
+			return at(halfW + d, -facade), at(halfW + d, front)
+		end)
+	local back = -facade
+		- reach(grid, 10 * S, 4 * S, function(d)
+			return at(left, -facade - d), at(rightX, -facade - d)
+		end)
 
 	local style = bit32.rshift(seed, 5) % 3
 	local color = if style == 2 then BRICK_COLOR else WALL_COLORS[bit32.rshift(seed, 7) % #WALL_COLORS + 1]
@@ -128,27 +155,10 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 
 	local function wall(a: Vector3, b: Vector3, normal: Vector3, h: number, shadow: boolean)
 		local cf, length = between(a, b, h * 0.5, normal)
-		if length > 0.5 then
-			block(cf, Vector3.new(length, h, THICK), color, material, shadow)
-		end
+		block(cf, Vector3.new(length, h, THICK), color, material, shadow)
 	end
 
-	-- Portão alinhado à porta, limitado à frente do terreno
-	local gateWidth = math.min(3.6 * S, halfW * 1.5)
-	local gateX = math.clamp(house.doorX, -halfW + gateWidth * 0.5, halfW - gateWidth * 0.5)
-	local gateCF = between(at(gateX - gateWidth * 0.5, front), at(gateX + gateWidth * 0.5, front), 0, forward)
-	CityBuildingKit.Place(out, "muro_portao", gateCF, Vector3.new(gateWidth / (3.6 * S), 1, 1), nil, false, {
-		ferro = Enum.Material.Metal,
-		chapa = Enum.Material.Metal,
-		montantes = Enum.Material.Metal,
-	})
-
-	for _, segment in { { -halfW, gateX - gateWidth * 0.5 }, { gateX + gateWidth * 0.5, halfW } } do
-		local x0, x1 = segment[1], segment[2]
-		if x1 - x0 < 1 then
-			continue
-		end
-		local a, b = at(x0, front), at(x1, front)
+	local function frontWall(a: Vector3, b: Vector3)
 		wall(a, b, forward, height, true)
 		local capCF, length = between(a, b, height + 0.15, forward)
 		if style == 1 then
@@ -164,28 +174,49 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 		end
 	end
 
-	-- Relógio de luz no muro, do lado mais comprido
-	if style ~= 1 then
-		local leftLength = gateX - gateWidth * 0.5 + halfW
-		local rightLength = halfW - gateX - gateWidth * 0.5
-		if math.max(leftLength, rightLength) > 1 * S then
+	-- Frente: portão alinhado à porta, se couber
+	local width = rightX - left
+	local gateWidth = math.min(3.6 * S, width * 0.75)
+	local gateX = math.clamp(house.doorX, left + gateWidth * 0.5, rightX - gateWidth * 0.5)
+	local gateA, gateB = at(gateX - gateWidth * 0.5, front), at(gateX + gateWidth * 0.5, front)
+	if gateWidth >= 2 * S and clear(grid, gateA, gateB) then
+		local gateCF = between(gateA, gateB, 0, forward)
+		CityBuildingKit.Place(out, "muro_portao", gateCF, Vector3.new(gateWidth / (3.6 * S), 1, 1), nil, false, {
+			ferro = Enum.Material.Metal,
+			chapa = Enum.Material.Metal,
+			montantes = Enum.Material.Metal,
+		})
+		runs(grid, at(left, front), gateA, frontWall)
+		runs(grid, gateB, at(rightX, front), frontWall)
+
+		-- Relógio de luz no muro, do lado mais comprido
+		local leftLength = gateX - gateWidth * 0.5 - left
+		local rightLength = rightX - gateX - gateWidth * 0.5
+		if style ~= 1 and math.max(leftLength, rightLength) > 1 * S then
 			local x = if leftLength > rightLength
 				then gateX - gateWidth * 0.5 - 0.5 * S
 				else gateX + gateWidth * 0.5 + 0.5 * S
 			local p = at(x, front + THICK * 0.5)
 			CityBuildingKit.Place(out, "casa_padrao_luz", CFrame.lookAt(p, p + forward), Vector3.one, nil, false)
 		end
+	else
+		runs(grid, at(left, front), at(rightX, front), frontWall)
 	end
 
-	-- Divisas laterais até o meio da casa (só quando há folga ao redor dela)
-	if halfW > body.size.X * 0.5 then
-		for _, sign in { -1, 1 } do
-			local a, b = at(halfW * sign, front), at(halfW * sign, -facade * 0.5)
-			if clear(grid, a, b) then
-				wall(a, b, right * sign, 1.8 * S, false)
-			end
-		end
+	-- Laterais e fundos
+	local function side(a: Vector3, b: Vector3, normal: Vector3)
+		runs(grid, a, b, function(p, q)
+			wall(p, q, normal, 1.8 * S, false)
+		end)
 	end
+	side(at(left, front), at(left, back), -right)
+	side(at(rightX, front), at(rightX, back), right)
+	side(at(left, back), at(rightX, back), -forward)
+
+	-- o terreno passa a ser ocupado: o vizinho encosta nele em vez de sobrepor
+	local center = at((left + rightX) * 0.5, (front + back) * 0.5)
+	local yaw = math.atan2(-right.Z, right.X)
+	CityYards.AddObstacle(grid, center.X, center.Z, width, front - back, yaw)
 end
 
 function CityYards.Build(

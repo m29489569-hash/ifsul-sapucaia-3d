@@ -287,9 +287,16 @@ function CityBuildingKit.Dress(
 				tijolo = Enum.Material.Brick,
 			})
 		end
-		if house then
-			table.insert(houses, house)
+		if not house then
+			local side = frontSide()
+			local ground = body.cframe.Y - height * 0.5
+			local doorX = width * (if seed % 2 == 0 then 0.22 else -0.22)
+			local doorHeight = math.min(2.1 * S, height * 0.72)
+			place(out, "casa_porta", onWall(body, doorX, ground, side), Vector3.new(1, doorHeight / (2.1 * S), 1), nil, false)
+			place(out, "casa_janela", onWall(body, -doorX, ground + doorHeight - 1.1 * S, side), Vector3.one, nil, false)
+			house = { body = body, side = side, doorX = doorX, seed = seed }
 		end
+		table.insert(houses, house :: House)
 		if seed % 4 == 1 then
 			local x = width * 0.5 * (if seed % 8 == 1 then 1 else -1)
 			local p = body.cframe:PointToWorldSpace(Vector3.new(x, height * 0.5 - 1 * S, 0))

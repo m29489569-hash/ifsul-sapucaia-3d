@@ -143,6 +143,62 @@ for i, pair in pairsFound do
 	end
 end
 
+-- As ruas da cidade também passam ao lado dessas casas: espera os tiles delas antes de murar
+local TILE = 500 * S
+local function addCityStreets()
+	local cities = game:GetService("ServerStorage"):FindFirstChild("IFSulCity")
+	if not cities then
+		return
+	end
+	local keys: { [string]: boolean } = {}
+	for _, house in houses do
+		local p = house.body.cframe.Position
+		for _, dx in { -20 * S, 20 * S } do
+			for _, dz in { -20 * S, 20 * S } do
+				keys[`{math.floor((p.X + dx) / TILE)}_{math.floor((p.Z + dz) / TILE)}`] = true
+			end
+		end
+	end
+	local deadline = os.clock() + 90
+	for _, city in cities:GetChildren() do
+		local tiles = city:FindFirstChild("Tiles")
+		for key in keys do
+			if not tiles or not tiles:FindFirstChild(key) then
+				continue
+			end
+			local model: Instance? = nil
+			repeat
+				local folder = workspace:FindFirstChild("IFSul_City")
+				local loaded = folder and folder:FindFirstChild(city.Name)
+				model = loaded and loaded:FindFirstChild(key)
+				if model and model:GetAttribute("IFSulReady") then
+					break
+				end
+				task.wait(0.5)
+			until os.clock() > deadline
+			if not model then
+				continue
+			end
+			for _, name in { "Roads", "Sidewalks" } do
+				local category = model:FindFirstChild(name)
+				for _, part in if category then category:GetChildren() else {} do
+					if part:IsA("Part") and part.CanCollide and part.Size.Y < 2 and part.Material ~= Enum.Material.Metal then
+						CityYards.AddObstacle(grid, part.Position.X, part.Position.Z, part.Size.X, part.Size.Z, yawOf(part))
+					end
+				end
+			end
+		end
+	end
+end
+
+-- casas já aparecem vestidas enquanto os muros esperam as ruas
+for _, inst in out do
+	inst.Parent = folder
+end
+table.clear(out)
+folder.Parent = props
+addCityStreets()
+
 CityYards.Build(houses, grid, function(cf, size, color, material, shadow): BasePart
 	local part = Instance.new("Part")
 	part.Anchored = true
@@ -159,4 +215,3 @@ end, out, function() end)
 for _, inst in out do
 	inst.Parent = folder
 end
-folder.Parent = props

@@ -1513,7 +1513,6 @@ function CityTileCodec.DecodeAndBuildTile(
 
 					local tree = acquireProp(tmpl, scaleChoice.factor, scaleChoice.tag)
 					tree:PivotTo(CFrame.new(px, baseY, pz) * CFrame.Angles(0, treeYaw, 0))
-					CityYards.AddObstacle(yardGrid, px, pz, 5, 5, 0)
 					table.insert(pendingByCat[CAT_GROUND], tree)
 
 					if isStreetTree then
@@ -1715,6 +1714,7 @@ function CityTileCodec.DecodeAndBuildTile(
 	)
 
 	flushAllPending(pendingByCat, catFolders)
+	model:SetAttribute("IFSulReady", true)
 
 	return model, n, roadGraph
 end
