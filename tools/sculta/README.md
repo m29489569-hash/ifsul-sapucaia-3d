@@ -126,6 +126,9 @@ tampa = box(largura + 0.04, profundidade + 0.04, 0.05, z0=altura)
 | `casa_porta`, `casa_janela`, `casa_janela_veneziana`, `casa_chamine` | fachada e churrasqueira das casas |
 | `comercio_porta_enrolar`, `comercio_toldo` | térreo de comércios e galpões |
 | `telhado_caixa_dagua`, `predio_ar_condicionado` | prédios de laje |
+| `muro_portao`, `muro_grade`, `casa_padrao_luz`, `casa_antena` | muros, portões, relógio de luz e parabólica |
+
+`CityYards.luau` monta os muros depois de ler o tile (sem invadir via, calçada ou parede) e `CampusNeighbors.server.luau` aplica o mesmo kit às casas vizinhas do câmpus.
 
 Para refazer o kit num place novo, rode `build.py` e depois `import_studio.py <nome>` para cada script da tabela, e **salve o place**: os modelos ficam nele, não no repositório.
 

@@ -26,6 +26,8 @@ ifsul-sapucaia-3d/
 │   ├── server/                     # -> ServerScriptService.IFSul
 │   │   ├── CampusBuilder.luau      # Decodificador/construtor do mapa a partir de campus_geometry.zst.b64
 │   │   ├── CityBuildingKit.luau    # Telhados, portas, janelas e detalhes (malhas Sculta) sobre os prédios dos tiles
+│   │   ├── CityYards.luau          # Muros, portões e grades na frente das casas
+│   │   ├── CampusNeighbors.server.luau # Aplica o mesmo kit às casas vizinhas do câmpus
 │   │   ├── CityTileCodec.luau      # Decodificador IFC2 por tile de 500 m em lotes sem travar o Studio
 │   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda e pouso seguro
 │   │   ├── CityLoader.server.luau  # Carrega/descarrega tiles por raio a partir de ServerStorage.IFSulCity

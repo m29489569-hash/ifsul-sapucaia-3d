@@ -21,7 +21,10 @@ export type Detail = {
 	size: Vector3,
 }
 
+export type House = { body: Body, side: number, doorX: number, seed: number }
+
 export type Body = {
+	index: number,
 	cframe: CFrame,
 	size: Vector3,
 	color: Color3,
@@ -42,6 +45,34 @@ local NAMES = {
 	"comercio_toldo",
 	"telhado_caixa_dagua",
 	"predio_ar_condicionado",
+	"muro_portao",
+	"muro_grade",
+	"casa_antena",
+	"casa_padrao_luz",
+}
+
+-- Cores vivas de reboco pintado, comuns nas casas brasileiras
+local HOUSE_COLORS = {
+	Color3.fromRGB(247, 205, 92),
+	Color3.fromRGB(236, 138, 104),
+	Color3.fromRGB(122, 188, 172),
+	Color3.fromRGB(126, 170, 220),
+	Color3.fromRGB(176, 206, 120),
+	Color3.fromRGB(232, 160, 178),
+	Color3.fromRGB(244, 240, 228),
+	Color3.fromRGB(240, 170, 80),
+}
+local SHOP_NAMES = {
+	"MERCADINHO",
+	"PADARIA",
+	"AÇOUGUE",
+	"FARMÁCIA",
+	"LANCHERIA",
+	"FERRAGEM",
+	"SALÃO DE BELEZA",
+	"AGROPECUÁRIA",
+	"MINIMERCADO",
+	"BAZAR E PAPELARIA",
 }
 
 local AWNING_COLORS = {
@@ -107,7 +138,7 @@ function CityBuildingKit.IsAvailable(): boolean
 end
 
 -- cf: origem da peça (frente em -Z). scale: por eixo do modelo. tints: cor por nome de parte.
-local function place(
+function CityBuildingKit.Place(
 	out: { Instance },
 	name: string,
 	cf: CFrame,
@@ -176,12 +207,16 @@ function CityBuildingKit.Dress(
 	details: { Detail },
 	seed: number,
 	frontSide: () -> number,
-	out: { Instance }
+	out: { Instance },
+	houses: { House },
+	recolor: { [number]: Color3 },
+	sign: (cf: CFrame, size: Vector3, text: string, color: Color3) -> ()
 ): { [number]: boolean }
 	local skip: { [number]: boolean } = {}
 	if not load() then
 		return skip
 	end
+	local place = CityBuildingKit.Place
 
 	local width, height, depth = body.size.X, body.size.Y, body.size.Z
 	local top = body.cframe.Y + height * 0.5
@@ -202,6 +237,17 @@ function CityBuildingKit.Dress(
 
 	if wedge then
 		-- Casa: porta e janelas nas posições do tile, telhado no lugar das duas cunhas
+		if body.material ~= Enum.Material.Brick then
+			body.color = HOUSE_COLORS[bit32.rshift(seed, 9) % #HOUSE_COLORS + 1]
+			recolor[body.index] = body.color
+			-- barrado: faixa baixa em tom mais escuro da própria parede
+			for _, d in details do
+				if not d.isWedge and d.size.Z > 1 and d.position.Y < body.cframe.Y then
+					recolor[d.index] = body.color:Lerp(Color3.fromRGB(96, 52, 40), 0.55)
+				end
+			end
+		end
+		local house: House? = nil
 		for _, d in details do
 			local localPos = body.cframe:PointToObjectSpace(d.position)
 			-- só peças finas na fachada (rodapé e lajes envolvem o corpo inteiro)
@@ -214,6 +260,7 @@ function CityBuildingKit.Dress(
 			if d.material == Enum.Material.Wood then
 				place(out, "casa_porta", cf, Vector3.new(d.size.X / (0.97 * S), d.size.Y / (2.1 * S), 1), { folha = d.color }, false)
 				skip[d.index] = true
+				house = { body = body, side = side, doorX = localPos.X, seed = seed }
 			elseif d.material == Enum.Material.Glass then
 				if bit32.rshift(seed, 3) % 3 == 0 then
 					place(out, "casa_janela_veneziana", cf, Vector3.new(d.size.X / (1.3 * S), d.size.Y / (1.14 * S), 1), {
@@ -240,6 +287,14 @@ function CityBuildingKit.Dress(
 				tijolo = Enum.Material.Brick,
 			})
 		end
+		if house then
+			table.insert(houses, house)
+		end
+		if seed % 4 == 1 then
+			local x = width * 0.5 * (if seed % 8 == 1 then 1 else -1)
+			local p = body.cframe:PointToWorldSpace(Vector3.new(x, height * 0.5 - 1 * S, 0))
+			place(out, "casa_antena", CFrame.lookAt(p, p + body.cframe.XVector * math.sign(x)), Vector3.one, nil, false)
+		end
 		return skip
 	end
 
@@ -250,6 +305,27 @@ function CityBuildingKit.Dress(
 	local side = frontSide()
 	local warehouse = cap ~= nil and cap.material == Enum.Material.Metal
 	local ground = body.cframe.Y - height * 0.5
+
+	-- Casa de laje: o tile traz só o bloco e a cobertura, então porta e janelas saem daqui
+	if not warehouse and #glass == 0 and height <= 6 * S then
+		if body.material ~= Enum.Material.Brick then
+			recolor[body.index] = HOUSE_COLORS[bit32.rshift(seed, 9) % #HOUSE_COLORS + 1]
+		end
+		local doorX = width * (if seed % 2 == 0 then 0.22 else -0.22)
+		local doorHeight = math.min(2.1 * S, height * 0.75)
+		place(out, "casa_porta", onWall(body, doorX, ground, side), Vector3.new(1, doorHeight / (2.1 * S), 1), nil, false)
+		local windowY = ground + math.max(0.5 * S, doorHeight - 1.1 * S)
+		place(out, "casa_janela", onWall(body, -doorX, windowY, side), Vector3.one, nil, false)
+		if width > 6 * S then
+			place(out, "casa_janela", onWall(body, 0, windowY, -side), Vector3.one, nil, false)
+		end
+		if cap and seed % 2 == 0 then
+			local y = cap.position.Y + cap.size.Y * 0.5 - body.cframe.Y
+			place(out, "telhado_caixa_dagua", body.cframe * CFrame.new(-doorX, y, -side * depth * 0.2), Vector3.one, nil, true)
+		end
+		table.insert(houses, { body = body, side = side, doorX = doorX, seed = seed })
+		return skip
+	end
 
 	local doorWidth = math.min(width * 0.45, (if warehouse then 4.5 else 3.2) * S)
 	local doorHeight = math.min(height * 0.7, (if warehouse then 4 else 2.5) * S)
@@ -271,6 +347,17 @@ function CityBuildingKit.Dress(
 			place(out, "comercio_toldo", onWall(body, doorX, ground + doorHeight, side), Vector3.new(awningScale, 1, 1), {
 				lona = AWNING_COLORS[seed % #AWNING_COLORS + 1],
 			}, true)
+		end
+
+		local signY = ground + doorHeight + 1.05 * S
+		if seed % 3 ~= 2 and signY + 0.5 * S < ground + height then
+			local signSize = Vector3.new(math.min(width * 0.7, 5 * S), 0.8 * S, 0.5)
+			sign(
+				onWall(body, doorX * 0.5, signY, side) * CFrame.new(0, 0, -0.4),
+				signSize,
+				SHOP_NAMES[bit32.rshift(seed, 4) % #SHOP_NAMES + 1],
+				AWNING_COLORS[bit32.rshift(seed, 2) % #AWNING_COLORS + 1]
+			)
 		end
 
 		for i, d in glass do

@@ -1,0 +1,8 @@
+# Antena parabólica presa na parede
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+prato = cone(0.10, 0.45, 0.14, segs=12, z0=0) | rot(60,0,0) | move(0,-0.45,0.45) | mat("prato", color=(0.86, 0.87, 0.88))
+braco = box(0.05, 0.42, 0.05, at=(0,-0.21,0.25))
+  | add(box(0.05, 0.05, 0.25, at=(0,-0.40,0.37)))
+  | add(box(0.18, 0.04, 0.30, at=(0,-0.02,0.20)))
+  | mat("braco", color=(0.35, 0.37, 0.40))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(2.4, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))

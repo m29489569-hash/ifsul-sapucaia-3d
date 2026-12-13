@@ -1,0 +1,8 @@
+# Padrão de entrada de energia: caixa do relógio e eletroduto
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+caixa = box(0.42, 0.16, 0.55, z0=1.00) | move(0,-0.08,0) | mat("caixa", color=(0.66, 0.68, 0.70))
+visor = box(0.22, 0.02, 0.18, z0=1.22) | move(0,-0.17,0) | mat("visor", color=(0.16, 0.24, 0.32))
+cano = cyl(0.04, 1.10, segs=8, z0=1.55) | move(0,-0.06,0)
+  | add(box(0.30, 0.06, 0.06, at=(0,-0.06,2.66)))
+  | mat("cano", color=(0.30, 0.31, 0.33))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(2.4, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))

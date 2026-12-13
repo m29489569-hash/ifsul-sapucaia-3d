@@ -11,6 +11,7 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CityStyle = require(IFSulFolder:WaitForChild("CityStyle"))
 local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local CityBuildingKit = require(script.Parent:WaitForChild("CityBuildingKit"))
+local CityYards = require(script.Parent:WaitForChild("CityYards"))
 
 local CityTileCodec = {}
 
@@ -1309,6 +1310,44 @@ function CityTileCodec.DecodeAndBuildTile(
 	local hasKit = CityBuildingKit.IsAvailable()
 	local collectOBBs = (not isIFC3) or needFurnitureAnchors or needBushAnchors or hasKit
 	local replaced: { [number]: boolean } = {}
+	local recolor: { [number]: Color3 } = {}
+	local houses: { CityBuildingKit.House } = {}
+	local yardGrid: CityYards.Grid = {}
+
+	local function makeBlock(cf: CFrame, size: Vector3, color: Color3, material: Enum.Material, shadow: boolean): BasePart
+		local p = acquirePart()
+		p.CanCollide = true
+		p.CanQuery = true
+		p.CastShadow = shadow
+		p.Material = material
+		p.Color = color
+		p.Size = size
+		p.CFrame = cf
+		table.insert(pendingByCat[CAT_BUILDINGS], p)
+		counter.count += 1
+		return p
+	end
+
+	local function makeSign(cf: CFrame, size: Vector3, text: string, color: Color3)
+		local plate = makeBlock(cf, size, color, Enum.Material.SmoothPlastic, false)
+		plate.CanCollide = false
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 20
+		gui.MaxDistance = 350
+		gui.LightInfluence = 1
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(0.92, 0.8)
+		label.Position = UDim2.fromScale(0.04, 0.1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBlack
+		label.TextScaled = true
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Text = text
+		label.Parent = gui
+		gui.Parent = plate
+	end
 	local collectSidewalks = (not isIFC3) or needFurnitureAnchors
 
 	local buildingOBBs: { OBB2D } = {}
@@ -1346,6 +1385,7 @@ function CityTileCodec.DecodeAndBuildTile(
 		local info = readDetail(bodyIndex)
 		local yaw = (buffer.readu16(buf, yawOff + bodyIndex * 2) / 65536) * TWO_PI
 		local body: CityBuildingKit.Body = {
+			index = bodyIndex,
 			cframe = CFrame.new(info.position) * CFrame.Angles(0, yaw, 0),
 			size = info.size,
 			color = info.color,
@@ -1361,7 +1401,7 @@ function CityTileCodec.DecodeAndBuildTile(
 		local meshes: { Instance } = {}
 		local skip = CityBuildingKit.Dress(body, details, seed, function()
 			return streetSide(body.cframe, info.size.Z, roadOBBs, seed)
-		end, meshes)
+		end, meshes, houses, recolor, makeSign)
 		for index in skip do
 			replaced[index] = true
 		end
@@ -1396,6 +1436,18 @@ function CityTileCodec.DecodeAndBuildTile(
 
 		if hasKit and catId == CAT_BUILDINGS and pType == PART_BLOCK and bit32.band(flags, FLAG_COLLIDE) ~= 0 then
 			dressBuilding(i)
+		end
+
+		-- o que um muro não pode atravessar: vias, calçadas e paredes
+		if
+			hasKit
+			and bit32.band(flags, FLAG_COLLIDE) ~= 0
+			and (
+				((catId == CAT_ROADS or catId == CAT_SIDEWALKS) and matId ~= MAT_METAL and sy < 2)
+				or (catId == CAT_BUILDINGS and sy > 3)
+			)
+		then
+			CityYards.AddObstacle(yardGrid, px, pz, sx, sz, yaw)
 		end
 
 		-- 1) Par de poste (cilindro metálico + luminária neon) -> modelo pronto do Roblox
@@ -1461,6 +1513,7 @@ function CityTileCodec.DecodeAndBuildTile(
 
 					local tree = acquireProp(tmpl, scaleChoice.factor, scaleChoice.tag)
 					tree:PivotTo(CFrame.new(px, baseY, pz) * CFrame.Angles(0, treeYaw, 0))
+					CityYards.AddObstacle(yardGrid, px, pz, 5, 5, 0)
 					table.insert(pendingByCat[CAT_GROUND], tree)
 
 					if isStreetTree then
@@ -1560,7 +1613,7 @@ function CityTileCodec.DecodeAndBuildTile(
 		part.Material = materials[matId] or Enum.Material.SmoothPlastic
 		part.Reflectance = if matId == 7 then 0.18 else 0
 
-		local color = Color3.fromRGB(cr, cg, cb)
+		local color = recolor[i] or Color3.fromRGB(cr, cg, cb)
 		if isGroundGrass and sx >= 40 then
 			color = color:Lerp(Color3.fromRGB(92, 126, 62), 0.25)
 		end
@@ -1589,6 +1642,17 @@ function CityTileCodec.DecodeAndBuildTile(
 
 		checkYield(counter, batchLimit, pendingByCat, catFolders)
 	end
+
+	-- Muros e portões, agora que todos os obstáculos do tile são conhecidos
+	local yardMeshes: { Instance } = {}
+	CityYards.Build(houses, yardGrid, makeBlock, yardMeshes, function()
+		for _, mesh in yardMeshes do
+			table.insert(pendingByCat[CAT_BUILDINGS], mesh)
+			counter.count += 1
+		end
+		table.clear(yardMeshes)
+		checkYield(counter, batchLimit, pendingByCat, catFolders)
+	end)
 
 	-- Passo 1B: decodifica grafo viário IFC3 (se presente) sob o mesmo orçamento de frame
 	local roadGraph: TileRoadGraph? = nil

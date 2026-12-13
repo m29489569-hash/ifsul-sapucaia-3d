@@ -1,0 +1,10 @@
+# Trecho de grade com pontas sobre mureta
+# Kit de construções da cidade (metros, Z cima, -Y frente).
+_bar = box(0.03, 0.03, 0.95, z0=0)
+_ponta = cone(0.035, 0.0, 0.09, segs=6, z0=0.95)
+ferro = box(2.00, 0.04, 0.05, z0=0.08)
+  | add(box(2.00, 0.04, 0.05, z0=0.80))
+  | add(_bar, at=[(-0.91+0.14*i,0,0) for i in range(14)])
+  | add(_ponta, at=[(-0.91+0.14*i,0,0) for i in range(14)])
+  | mat("ferro", color=(0.13, 0.14, 0.16))
+eixo = box(0.02, 0.02, 0.02, z0=0) | move(2.4, 0, 0) | mat("eixo", color=(1.0, 0.0, 1.0))
