@@ -27,7 +27,8 @@ local WALL_COLORS = {
 local CAP_COLOR = Color3.fromRGB(150, 140, 128)
 local BRICK_COLOR = Color3.fromRGB(172, 92, 66)
 
-export type Obstacle = { cx: number, cz: number, hx: number, hz: number, cos: number, sin: number }
+export type Kind = "solid" | "paved" | "wall"
+export type Obstacle = { cx: number, cz: number, hx: number, hz: number, cos: number, sin: number, kind: Kind }
 export type Grid = { [number]: { Obstacle } }
 export type MakeBlock = (cf: CFrame, size: Vector3, color: Color3, material: Enum.Material, shadow: boolean) -> BasePart
 
@@ -35,8 +36,16 @@ local function cellKey(ix: number, iz: number): number
 	return ix * 100003 + iz
 end
 
-function CityYards.AddObstacle(grid: Grid, cx: number, cz: number, sx: number, sz: number, yaw: number)
-	local o: Obstacle = { cx = cx, cz = cz, hx = sx * 0.5, hz = sz * 0.5, cos = math.cos(yaw), sin = math.sin(yaw) }
+function CityYards.AddObstacle(grid: Grid, cx: number, cz: number, sx: number, sz: number, yaw: number, kind: Kind?)
+	local o: Obstacle = {
+		cx = cx,
+		cz = cz,
+		hx = sx * 0.5,
+		hz = sz * 0.5,
+		cos = math.cos(yaw),
+		sin = math.sin(yaw),
+		kind = kind or "solid",
+	}
 	local ex = math.abs(o.cos) * o.hx + math.abs(o.sin) * o.hz + 2
 	local ez = math.abs(o.sin) * o.hx + math.abs(o.cos) * o.hz + 2
 	for ix = math.floor((cx - ex) / CELL), math.floor((cx + ex) / CELL) do
@@ -64,12 +73,57 @@ local function blocked(grid: Grid, p: Vector3): boolean
 		return false
 	end
 	for _, o in list do
+		if o.kind == "wall" then
+			continue
+		end
 		local dx, dz = p.X - o.cx, p.Z - o.cz
 		if math.abs(dx * o.cos - dz * o.sin) <= o.hx + 0.4 and math.abs(dx * o.sin + dz * o.cos) <= o.hz + 0.4 then
 			return true
 		end
 	end
 	return false
+end
+
+-- Via ou calçada no ponto.
+local function paved(grid: Grid, p: Vector3): boolean
+	local list = grid[cellKey(math.floor(p.X / CELL), math.floor(p.Z / CELL))]
+	for _, o in list or {} do
+		local dx, dz = p.X - o.cx, p.Z - o.cz
+		if o.kind == "paved" and math.abs(dx * o.cos - dz * o.sin) <= o.hx and math.abs(dx * o.sin + dz * o.cos) <= o.hz then
+			return true
+		end
+	end
+	return false
+end
+
+-- Já existe um muro paralelo (direção dir) encostado neste ponto. Muros que cruzam não contam.
+local function walled(grid: Grid, p: Vector3, dir: Vector3): boolean
+	local list = grid[cellKey(math.floor(p.X / CELL), math.floor(p.Z / CELL))]
+	for _, o in list or {} do
+		-- o eixo X local do muro é (cos, -sin)
+		if o.kind == "wall" and math.abs(dir.X * o.cos - dir.Z * o.sin) > 0.9 then
+			local dx, dz = p.X - o.cx, p.Z - o.cz
+			if math.abs(dx * o.cos - dz * o.sin) <= o.hx - 0.5 and math.abs(dx * o.sin + dz * o.cos) <= 3 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Há rua ou calçada logo à frente deste ponto da divisa.
+local function facesStreet(grid: Grid, p: Vector3, normal: Vector3): boolean
+	for d = 1, 6 do
+		if paved(grid, p + normal * d) then
+			return true
+		end
+	end
+	return false
+end
+
+local function addWall(grid: Grid, a: Vector3, b: Vector3)
+	local mid, d = (a + b) * 0.5, b - a
+	CityYards.AddObstacle(grid, mid.X, mid.Z, d.Magnitude + 1, THICK, math.atan2(-d.Z, d.X), "wall")
 end
 
 local function clear(grid: Grid, a: Vector3, b: Vector3): boolean
@@ -104,14 +158,18 @@ end
 -- Trechos livres de uma divisa: onde já há parede ou o muro do vizinho, não se repete.
 local function runs(grid: Grid, a: Vector3, b: Vector3, draw: (Vector3, Vector3) -> ())
 	local steps = math.max(1, math.ceil((b - a).Magnitude))
+	local dir = (b - a).Unit
 	local first: number? = nil
 	for i = 0, steps + 1 do
-		local free = i <= steps and not blocked(grid, a:Lerp(b, i / steps))
+		local p = a:Lerp(b, i / steps)
+		local free = i <= steps and not blocked(grid, p) and not walled(grid, p, dir)
 		if free then
 			first = first or i
 		elseif first then
 			if i - 1 - first >= 2 then
-				draw(a:Lerp(b, first / steps), a:Lerp(b, (i - 1) / steps))
+				local p0, p1 = a:Lerp(b, first / steps), a:Lerp(b, (i - 1) / steps)
+				draw(p0, p1)
+				addWall(grid, p0, p1)
 			end
 			first = nil
 		end
@@ -132,19 +190,19 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 	-- O terreno: retângulo que cresce da casa até a calçada em cada direção
 	local halfW, facade = body.size.X * 0.5, body.size.Z * 0.5
 	local front = facade
-		+ reach(grid, 16 * S, 4 * S, function(d)
+		+ reach(grid, 14 * S, 4 * S, function(d)
 			return at(-halfW, facade + d), at(halfW, facade + d)
 		end)
 	local left = -halfW
-		- reach(grid, 10 * S, 3 * S, function(d)
+		- reach(grid, 14 * S, 3 * S, function(d)
 			return at(-halfW - d, -facade), at(-halfW - d, front)
 		end)
 	local rightX = halfW
-		+ reach(grid, 10 * S, 3 * S, function(d)
+		+ reach(grid, 14 * S, 3 * S, function(d)
 			return at(halfW + d, -facade), at(halfW + d, front)
 		end)
 	local back = -facade
-		- reach(grid, 10 * S, 4 * S, function(d)
+		- reach(grid, 14 * S, 4 * S, function(d)
 			return at(left, -facade - d), at(rightX, -facade - d)
 		end)
 
@@ -158,13 +216,13 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 		block(cf, Vector3.new(length, h, THICK), color, material, shadow)
 	end
 
-	local function frontWall(a: Vector3, b: Vector3)
-		wall(a, b, forward, height, true)
-		local capCF, length = between(a, b, height + 0.15, forward)
+	local function frontWall(a: Vector3, b: Vector3, normal: Vector3)
+		wall(a, b, normal, height, true)
+		local capCF, length = between(a, b, height + 0.15, normal)
 		if style == 1 then
 			local count = math.max(1, math.round(length / (2 * S)))
 			for i = 1, count do
-				local cf = between(a:Lerp(b, (i - 1) / count), a:Lerp(b, i / count), height, forward)
+				local cf = between(a:Lerp(b, (i - 1) / count), a:Lerp(b, i / count), height, normal)
 				CityBuildingKit.Place(out, "muro_grade", cf, Vector3.new(length / count / (2 * S), 1, 1), nil, false, {
 					ferro = Enum.Material.Metal,
 				})
@@ -174,44 +232,99 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 		end
 	end
 
-	-- Frente: portão alinhado à porta, se couber
+	-- As quatro divisas; u é a posição da porta projetada em cada uma (0..1)
 	local width = rightX - left
-	local gateWidth = math.min(3.6 * S, width * 0.75)
-	local gateX = math.clamp(house.doorX, left + gateWidth * 0.5, rightX - gateWidth * 0.5)
-	local gateA, gateB = at(gateX - gateWidth * 0.5, front), at(gateX + gateWidth * 0.5, front)
-	if gateWidth >= 2 * S and clear(grid, gateA, gateB) then
-		local gateCF = between(gateA, gateB, 0, forward)
+	local doorU = math.clamp((house.doorX - left) / width, 0, 1)
+	local edges = {
+		{ a = at(left, front), b = at(rightX, front), normal = forward, u = doorU },
+		{ a = at(left, back), b = at(left, front), normal = -right, u = 0.5 },
+		{ a = at(rightX, front), b = at(rightX, back), normal = right, u = 0.5 },
+		{ a = at(rightX, back), b = at(left, back), normal = -forward, u = 1 - doorU },
+	}
+
+	-- Quanto de cada divisa dá para a rua; o portão vai na que mais dá (empate: a da porta)
+	local scores: { number } = {}
+	local best: number? = nil
+	for i, edge in edges do
+		local hits = 0
+		for k = 1, 7 do
+			if facesStreet(grid, edge.a:Lerp(edge.b, (k - 0.5) / 7), edge.normal) then
+				hits += 1
+			end
+		end
+		scores[i] = hits / 7
+		if scores[i] >= 0.4 and (not best or scores[i] > scores[best]) then
+			best = i
+		end
+	end
+
+	for i, edge in edges do
+		local a, b, normal = edge.a, edge.b, edge.normal
+		if scores[i] < 0.4 then
+			-- divisa com vizinho ou fundos: muro cego
+			runs(grid, a, b, function(p, q)
+				wall(p, q, normal, 1.8 * S, false)
+			end)
+			continue
+		end
+		local function street(p: Vector3, q: Vector3)
+			frontWall(p, q, normal)
+		end
+		local length = (b - a).Magnitude
+		local gateWidth = math.min(3.6 * S, length * 0.75)
+		if i ~= best or gateWidth < 2 * S then
+			runs(grid, a, b, street)
+			continue
+		end
+
+		local dir = (b - a).Unit
+		local half = gateWidth * 0.5
+		local wanted = math.clamp(length * edge.u, half, length - half)
+		local center: number? = nil
+		-- se o lugar preferido estiver ocupado, procura o vão livre mais próximo
+		for step = 0, math.ceil(length / S) do
+			for _, sign in { 1, -1 } do
+				local t = wanted + step * S * sign
+				local p, q = a + dir * (t - half), a + dir * (t + half)
+				if
+					not center
+					and t >= half
+					and t <= length - half
+					and facesStreet(grid, a + dir * t, normal)
+					and clear(grid, p, q)
+					and not walled(grid, a + dir * t, dir)
+				then
+					center = t
+				end
+			end
+			if center then
+				break
+			end
+		end
+		if not center then
+			runs(grid, a, b, street)
+			continue
+		end
+
+		local gateA, gateB = a + dir * (center - half), a + dir * (center + half)
+		local gateCF = between(gateA, gateB, 0, normal)
 		CityBuildingKit.Place(out, "muro_portao", gateCF, Vector3.new(gateWidth / (3.6 * S), 1, 1), nil, false, {
 			ferro = Enum.Material.Metal,
 			chapa = Enum.Material.Metal,
 			montantes = Enum.Material.Metal,
 		})
-		runs(grid, at(left, front), gateA, frontWall)
-		runs(grid, gateB, at(rightX, front), frontWall)
+		addWall(grid, gateA, gateB)
+		runs(grid, a, gateA, street)
+		runs(grid, gateB, b, street)
 
 		-- Relógio de luz no muro, do lado mais comprido
-		local leftLength = gateX - gateWidth * 0.5 - left
-		local rightLength = rightX - gateX - gateWidth * 0.5
-		if style ~= 1 and math.max(leftLength, rightLength) > 1 * S then
-			local x = if leftLength > rightLength
-				then gateX - gateWidth * 0.5 - 0.5 * S
-				else gateX + gateWidth * 0.5 + 0.5 * S
-			local p = at(x, front + THICK * 0.5)
-			CityBuildingKit.Place(out, "casa_padrao_luz", CFrame.lookAt(p, p + forward), Vector3.one, nil, false)
+		local before, after = center - half, length - center - half
+		if style ~= 1 and math.max(before, after) > 1 * S then
+			local t = if before > after then center - half - 0.5 * S else center + half + 0.5 * S
+			local p = a + dir * t + normal * (THICK * 0.5)
+			CityBuildingKit.Place(out, "casa_padrao_luz", CFrame.lookAt(p, p + normal), Vector3.one, nil, false)
 		end
-	else
-		runs(grid, at(left, front), at(rightX, front), frontWall)
 	end
-
-	-- Laterais e fundos
-	local function side(a: Vector3, b: Vector3, normal: Vector3)
-		runs(grid, a, b, function(p, q)
-			wall(p, q, normal, 1.8 * S, false)
-		end)
-	end
-	side(at(left, front), at(left, back), -right)
-	side(at(rightX, front), at(rightX, back), right)
-	side(at(left, back), at(rightX, back), -forward)
 
 	-- o terreno passa a ser ocupado: o vizinho encosta nele em vez de sobrepor
 	local center = at((left + rightX) * 0.5, (front + back) * 0.5)

@@ -59,7 +59,8 @@ for _, inst in campus:GetDescendants() do
 	local paved = inst.Material == Enum.Material.Asphalt or inst.Material == Enum.Material.Concrete
 	local flat = inst.Size.Y < 2
 	if (paved and flat) or (inst.Size.Y > 3 and math.max(inst.Size.X, inst.Size.Z) < 500) then
-		CityYards.AddObstacle(grid, inst.Position.X, inst.Position.Z, inst.Size.X, inst.Size.Z, yawOf(inst))
+		local kind: CityYards.Kind = if paved and flat then "paved" else "solid"
+		CityYards.AddObstacle(grid, inst.Position.X, inst.Position.Z, inst.Size.X, inst.Size.Z, yawOf(inst), kind)
 	end
 	if inst.Material == Enum.Material.Asphalt and flat then
 		table.insert(streets, inst)
@@ -183,7 +184,7 @@ local function addCityStreets()
 				local category = model:FindFirstChild(name)
 				for _, part in if category then category:GetChildren() else {} do
 					if part:IsA("Part") and part.CanCollide and part.Size.Y < 2 and part.Material ~= Enum.Material.Metal then
-						CityYards.AddObstacle(grid, part.Position.X, part.Position.Z, part.Size.X, part.Size.Z, yawOf(part))
+						CityYards.AddObstacle(grid, part.Position.X, part.Position.Z, part.Size.X, part.Size.Z, yawOf(part), "paved")
 					end
 				end
 			end

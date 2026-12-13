@@ -1447,7 +1447,7 @@ function CityTileCodec.DecodeAndBuildTile(
 				or (catId == CAT_BUILDINGS and sy > 3)
 			)
 		then
-			CityYards.AddObstacle(yardGrid, px, pz, sx, sz, yaw)
+			CityYards.AddObstacle(yardGrid, px, pz, sx, sz, yaw, if catId == CAT_BUILDINGS then "solid" else "paved")
 		end
 
 		-- 1) Par de poste (cilindro metálico + luminária neon) -> modelo pronto do Roblox
