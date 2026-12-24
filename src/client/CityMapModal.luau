@@ -44,7 +44,7 @@ type SelectedTarget = {
 	city: string,
 	x: number,
 	z: number,
-	stationId: string?, -- só estações permitem teleporte; o resto vira destino do GPS
+	stationId: string?, -- só estações permitem viajar; o resto vira destino da rota
 }
 
 type PinRecord = {
@@ -790,12 +790,13 @@ function CityMapModal.Init(
 	teleportBtn.Parent = targetCard
 
 	-- Telas baixas (celular): some o que é decorativo e o mapa e a lista ganham o espaço
+	local picked = false -- já escolheu um destino desde que abriu o mapa
 	local function fitLayout()
 		local size = backdrop.AbsoluteSize
 		local compact = size.Y < 480 or size.X < 800
 		titleBadge.Visible = not compact
 		titleLbl.Visible = not compact
-		selMetaLbl.Visible = not compact
+		selCityPill.Visible = not compact
 
 		-- Telas grandes: a janela, a lista e os botões crescem; o mapa em si só ganha área
 		local s = if compact then 1 else UiKit.ScaleFor(size)
@@ -803,7 +804,11 @@ function CityMapModal.Init(
 		modal.Size = if compact then UDim2.fromScale(0.97, 0.97) else UDim2.fromScale(0.92, 0.89)
 		header.Position = UDim2.fromOffset(14, (if compact then 2 else 10) * s)
 		UiKit.Zoom(header, s, UDim2.new(1, -28 / s, 0, 46))
-		UiKit.Zoom(sidePanel, s, UDim2.new(0.35, -4, 1, 0))
+		-- No celular a lista ganha largura: cabem o nome e o botão de cada ponto
+		local split = if compact then 0.56 else 0.65
+		mapViewport.Size = UDim2.new(split, -8, 1, 0)
+		sidePanel.Position = UDim2.new(split, 4, 0, 0)
+		UiKit.Zoom(sidePanel, s, UDim2.new(1 - split, -4, 1, 0))
 		UiKit.Zoom(controlsDock, s, UDim2.fromOffset(42, 0))
 		filterTrack.Position = UDim2.fromOffset(if compact then 0 else 262, 6)
 		body.Position = UDim2.fromOffset(14, (if compact then 48 else 62) * s)
@@ -814,12 +819,17 @@ function CityMapModal.Init(
 		searchWrap.Size = UDim2.new(1, if compact then -16 else -24, 0, if compact then 30 else 38)
 		searchBox.PlaceholderText = if compact then "Buscar..." else "Buscar rua, avenida, BR ou setor..."
 		targetCard.Position = UDim2.new(0, if compact then 8 else 12, 1, if compact then -8 else -12)
-		targetCard.Size = UDim2.new(1, if compact then -16 else -24, 0, if compact then 92 else 118)
+		targetCard.Size = UDim2.new(1, if compact then -16 else -24, 0, if compact then 82 else 118)
+		-- No celular a lista já traz a ação de cada ponto: o card só aparece depois de escolher um
+		targetCard.Visible = picked or not compact
 		teleportBtn.Position = UDim2.new(0, 12, 1, if compact then -8 else -10)
 		teleportBtn.Size = UDim2.new(1, -24, 0, if compact then 32 else 38)
-		selTitleLbl.Position = UDim2.fromOffset(12, if compact then 28 else 31)
+		selTitleLbl.Position = UDim2.fromOffset(12, if compact then 4 else 31)
+		selTitleLbl.Size = UDim2.new(1, if compact then -78 else -24, 0, 20)
+		selDistLbl.Position = UDim2.new(1, -12, 0, if compact then 6 else 11)
+		selMetaLbl.Position = UDim2.fromOffset(12, if compact then 22 else 51)
 		resultsList.Position = UDim2.fromOffset(if compact then 8 else 12, if compact then 44 else 58)
-		resultsList.Size = UDim2.new(1, if compact then -16 else -24, 1, if compact then -150 else -196)
+		resultsList.Size = UDim2.new(1, if compact then -16 else -24, 1, if not compact then -196 elseif picked then -136 else -50)
 	end
 	backdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitLayout)
 	fitLayout()
@@ -852,6 +862,10 @@ function CityMapModal.Init(
 			and player:GetAttribute("Cargo") == nil
 			and player:GetAttribute("Lassoing") ~= true
 			and isUnlocked(target.stationId)
+	end
+
+	local function isHere(target: { stationId: string? }): boolean
+		return target.stationId ~= nil and player:GetAttribute("SafeZone") == target.stationId
 	end
 
 	local cityLabelAnchors: { WorldAnchorGui } = {}
@@ -1065,15 +1079,19 @@ function CityMapModal.Init(
 		selMetaLbl.Text = selectedTarget.subtitle
 		if selectedTarget.stationId then
 			selMetaLbl.Text = if not isUnlocked(selectedTarget.stationId)
-				then "Não descoberta: corra até lá uma vez"
-				elseif player:GetAttribute("SafeZone") == selectedTarget.stationId then "Você está aqui"
-				elseif player:GetAttribute("Cargo") ~= nil then "Guarde a criatura antes de teleportar"
+				then "Descubra correndo até lá"
+				elseif isHere(selectedTarget) then selectedTarget.subtitle
+				elseif player:GetAttribute("Cargo") ~= nil then "Guarde a criatura antes de viajar"
 				else selectedTarget.subtitle
 		end
 		teleportBtn.Text = if canTravel(selectedTarget)
-			then "Teleportar para cá  →"
-			elseif selectedTarget.stationId and isUnlocked(selectedTarget.stationId) and player:GetAttribute("Cargo") ~= nil then "Com criatura: só GPS"
-			else "Marcar no GPS"
+			then "Viajar para cá  →"
+			elseif isHere(selectedTarget) then "Você está aqui"
+			else "Marcar rota"
+		teleportBtn.BackgroundColor3 = if canTravel(selectedTarget)
+			then UiKit.Colors.Good
+			elseif isHere(selectedTarget) then UiKit.Colors.Slate
+			else UiKit.Colors.Main
 
 		local px, pz = getPlayerMeters()
 		if px and pz then
@@ -1162,6 +1180,8 @@ function CityMapModal.Init(
 
 	local function setSelectedTarget(target: SelectedTarget)
 		selectedTarget = target
+		picked = true
+		fitLayout()
 		refreshSelectedCard()
 		for _, fn in ipairs(rowVisualUpdaters) do
 			fn()
@@ -1174,7 +1194,7 @@ function CityMapModal.Init(
 	end
 
 	local function executeTeleport(target: SelectedTarget)
-		if isTeleporting then
+		if isTeleporting or isHere(target) then
 			return
 		end
 		if not canTravel(target) then
@@ -1201,7 +1221,7 @@ function CityMapModal.Init(
 		else
 			local errMsg = if ok and typeof(res) == "table" and typeof(res.message) == "string"
 				then res.message
-				else "Não foi possível teleportar agora."
+				else "Não foi possível viajar agora."
 			selMetaLbl.Text = errMsg
 			teleportBtn.Text = "Tentar novamente"
 		end
@@ -1239,8 +1259,9 @@ function CityMapModal.Init(
 
 						local row = Instance.new("Frame")
 						row.Name = "Item_" .. tostring(idx)
-						-- Pontos já descobertos primeiro
-						row.LayoutOrder = if entry.stationId and isUnlocked(entry.stationId) then idx - 1000 else idx
+						-- Primeiro onde dá para viajar, depois as outras estações e o resto, sempre do mais perto ao mais longe
+						local near = if px and pz then math.sqrt((entry.x - px) ^ 2 + (entry.z - pz) ^ 2) // 10 else idx
+						row.LayoutOrder = near + (if not entry.stationId then 2e6 elseif isHere(entry) or not isUnlocked(entry.stationId) then 1e6 else 0)
 						row.Size = UDim2.new(1, 0, 0, 48)
 						row.BackgroundColor3 = UiKit.Colors.Well
 						row.ZIndex = 35
@@ -1280,7 +1301,7 @@ function CityMapModal.Init(
 
 						local pickBtn = Instance.new("TextButton")
 						pickBtn.Position = UDim2.fromOffset(45, 3)
-						pickBtn.Size = UDim2.new(1, -98, 1, -6)
+						pickBtn.Size = UDim2.new(1, -116, 1, -6)
 						pickBtn.BackgroundTransparency = 1
 						pickBtn.Text = ""
 						pickBtn.ZIndex = 36
@@ -1323,13 +1344,13 @@ function CityMapModal.Init(
 						local goBtn = Instance.new("TextButton")
 						goBtn.AnchorPoint = Vector2.new(1, 0.5)
 						goBtn.Position = UDim2.new(1, -8, 0.5, 0)
-						goBtn.Size = UDim2.fromOffset(40, 28)
+						goBtn.Size = UDim2.fromOffset(58, 38)
 						goBtn.BackgroundColor3 = Color3.fromRGB(28, 96, 48)
 						goBtn.Font = UiKit.Font
 						goBtn.TextSize = 13
 						goBtn.TextColor3 = Color3.fromRGB(224, 252, 232)
 						local travels = canTravel(entry)
-						goBtn.Text = if travels then "Ir" else "GPS"
+						goBtn.Text = if travels then "Viajar" elseif isHere(entry) then "Aqui" else "Rota"
 						goBtn.ZIndex = 36
 						goBtn.Parent = row
 						createCorner(goBtn, 7)
@@ -1396,7 +1417,7 @@ function CityMapModal.Init(
 	type FilterSpec = { id: string, label: string, color: Color3, showDot: boolean }
 	local filterSpecs: { FilterSpec } = {
 		{ id = "all", label = "Todas", color = UiKit.Colors.Outline, showDot = false },
-		{ id = "found", label = "Teleporte", color = UiKit.Colors.Special, showDot = true },
+		{ id = "found", label = "Descobertas", color = UiKit.Colors.Special, showDot = true },
 		{ id = "sapucaia", label = "Sapucaia", color = getCityColor("sapucaia"), showDot = true },
 		{ id = "sao_leopoldo", label = "São Leopoldo", color = getCityColor("sao_leopoldo"), showDot = true },
 		{ id = "portao", label = "Portão", color = getCityColor("portao"), showDot = true },
@@ -2019,6 +2040,8 @@ function CityMapModal.Init(
 		end
 		backdrop.Visible = visible
 		if visible then
+			picked = false
+			fitLayout()
 			onBasemapAssetReady()
 			rebuildResultsList()
 			task.defer(function()

@@ -135,7 +135,7 @@ function ShopCatalog.DescribeStats(item: Item): string
 	if item.kind == "bag" then
 		return string.format("Carrega até %d capturas", item.capacity)
 	elseif item.kind == "shoes" then
-		return if item.train == 1 then "Treino normal" else string.format("Treino de corrida +%d%%", math.round((item.train - 1) * 100))
+		return if item.train == 1 then "Treino normal" else string.format("Ganha velocidade\n%d%% mais rápido", math.round((item.train - 1) * 100))
 	elseif item.kind == "trail" then
 		return if #item.colors == 0 then "Muda de cor com a velocidade" else "Só visual"
 	end

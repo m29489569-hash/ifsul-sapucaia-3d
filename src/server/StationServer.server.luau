@@ -97,6 +97,7 @@ local function buildStation(station: SafeZones.Station, parent: Instance)
 	beam.Transparency = 0.6
 	beam.CastShadow = false
 	beam.CanQuery = false
+	beam:AddTag("StationBeam") -- cada cliente engrossa o feixe com a distância
 
 	-- Borda da zona: 48 marcadores baixos no chão
 	for i = 1, 48 do
@@ -185,9 +186,9 @@ travelRF.OnServerInvoke = function(player: Player, stationId: unknown)
 	end
 	local function refusal(): string?
 		if player:GetAttribute("Lassoing") == true then
-			return "Termine a disputa antes de teleportar."
+			return "Termine a disputa antes de viajar."
 		elseif player:GetAttribute("Cargo") ~= nil then
-			return "Guarde a criatura antes de teleportar."
+			return "Guarde a criatura antes de viajar."
 		elseif not profile.stations[target.id] then
 			return "Corra até lá uma vez para desbloquear."
 		elseif player:GetAttribute("SafeZone") == target.id then
@@ -201,7 +202,7 @@ travelRF.OnServerInvoke = function(player: Player, stationId: unknown)
 	end
 	local now = os.clock()
 	if now - (lastTravel[player] or -math.huge) < TRAVEL_COOLDOWN then
-		return { ok = false, message = "Aguarde um instante para teleportar de novo." }
+		return { ok = false, message = "Aguarde um instante para viajar de novo." }
 	end
 	lastTravel[player] = now
 

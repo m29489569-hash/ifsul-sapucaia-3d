@@ -11,6 +11,7 @@ local RunState = {
 	tow = nil :: Tow?,
 	speed = 0, -- velocidade horizontal real (studs/s)
 	auto = false, -- corrida automática ligada
+	aiming = false, -- há um alvo ao alcance do laço
 	lite = 0, -- modo leve: 0 normal, 1 sem efeitos, 2 sem sombras
 }
 

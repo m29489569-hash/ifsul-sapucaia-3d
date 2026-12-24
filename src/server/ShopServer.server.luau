@@ -66,7 +66,7 @@ buyRF.OnServerInvoke = function(player: Player, itemId: unknown)
 		PlayerData.AddCoins(player, -item.coinPrice)
 		profile.items[item.id] = true
 		bought = true
-		message = item.name .. " comprado e em uso!"
+		message = string.format("Equipado: %s! %s.", item.name, (string.gsub(ShopCatalog.DescribeStats(item), "\n", " ")))
 	end
 	profile.worn[item.kind] = item.id
 	publish(player, profile)

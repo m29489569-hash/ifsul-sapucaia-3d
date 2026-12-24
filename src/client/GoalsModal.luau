@@ -266,22 +266,50 @@ function GoalsModal.Init(parent: ScreenGui, openRanking: () -> ()): Controller
 			label(frame, "Você chegou ao máximo!", 15, GOLD).LayoutOrder = 3
 			return
 		end
-		progress(frame, 3, kmh / needKmh, string.format("%d / %d km/h", math.min(kmh, needKmh), needKmh), PURPLE)
-		progress(frame, 4, species / needSpecies, string.format("%d / %d espécies", math.min(species, needSpecies), needSpecies), PURPLE)
+		if not (confirming and ready) then
+			progress(frame, 3, kmh / needKmh, string.format("%d / %d km/h", math.min(kmh, needKmh), needKmh), PURPLE)
+			progress(frame, 4, species / needSpecies, string.format("%d / %d espécies", math.min(species, needSpecies), needSpecies), PURPLE)
+		end
+		-- O botão vem logo depois do que falta; os detalhes ficam embaixo
+		local missing = {}
+		if kmh < needKmh then
+			table.insert(missing, string.format("%d km/h", needKmh - kmh))
+		end
+		if species < needSpecies then
+			table.insert(missing, string.format("%d espécie%s", needSpecies - species, if needSpecies - species == 1 then "" else "s"))
+		end
+		if confirming and ready then
+			label(
+				frame,
+				if rebirths == 0
+					then "Atenção: a partir de agora você pode roubar capturas e também ser roubado na rua. Nas zonas seguras ninguém rouba."
+					else "Sua velocidade volta ao começo.",
+				15,
+				if rebirths == 0 then UiKit.Colors.Gold else nil
+			).LayoutOrder = 5
+			local back = button(frame, "Voltar", UiKit.Colors.Slate)
+			back.LayoutOrder = 8
+			back.Activated:Connect(function()
+				confirming = false
+				renderRebirth()
+			end)
+		end
 		label(
 			frame,
-			string.format(
-				"Ganha para sempre:\n+%d%% de treino\n+%d%% de moedas\n+%d%% de chance de mutação%s",
-				RebirthRules.TRAIN_BONUS * 100,
-				RebirthRules.COIN_BONUS * 100,
-				RebirthRules.LUCK_BONUS * 100,
-				if rebirths == 0 then "\nLibera roubar e ser roubado" else ""
-			),
-			13,
-			UiKit.Colors.Soft
-		).LayoutOrder = 5
-		label(frame, "Só a velocidade volta ao começo. Moedas, laços, álbum e estações ficam.", 12, UiKit.Colors.Soft).LayoutOrder = 6
-		local b = button(frame, if not ready then "Ainda não" elseif confirming then "Toque de novo para confirmar" else "Renascer!", if ready then PURPLE else UiKit.Colors.Dark)
+			string.format("+%d%% treino  •  +%d%% moedas  •  +%d%% mutação", RebirthRules.TRAIN_BONUS * 100, RebirthRules.COIN_BONUS * 100, RebirthRules.LUCK_BONUS * 100),
+			14,
+			UiKit.Colors.Good
+		).LayoutOrder = 9
+		label(frame, "Só a velocidade recomeça. O resto fica.", 13, UiKit.Colors.Soft).LayoutOrder = 10
+		local b = button(
+			frame,
+			if not ready then "Faltam " .. table.concat(missing, " e ") elseif confirming then "Sim, renascer!" else "Renascer!",
+			if ready then PURPLE else UiKit.Colors.Dark
+		)
+		b.TextScaled = true
+		local fit = Instance.new("UITextSizeConstraint")
+		fit.MaxTextSize = if ready then 18 else 15
+		fit.Parent = b
 		b.LayoutOrder = 7
 		b.AutoButtonColor = ready
 		b.Activated:Connect(function()

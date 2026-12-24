@@ -4,6 +4,7 @@
 -- Mudou uma cor ou o contorno aqui, todas as janelas acompanham.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("Config"))
@@ -70,6 +71,11 @@ function UiKit.ScaleFor(size: Vector2): number
 	end
 	local ratio = math.min(size.X / 1000, size.Y / 750)
 	return if ratio > 1 then math.min(1 + (ratio - 1) * 0.85, 3) else math.max(ratio, 0.8)
+end
+
+-- Lado de um botão de toque (Offset) para nunca passar de 44 px reais para menos nas telas baixas
+function UiKit.TouchSize(scale: number): number
+	return math.max(45, math.ceil(44 / scale))
 end
 
 -- Escala da tela onde o objeto está; divida medidas Absolute* por ela antes de usar em Offset
@@ -302,6 +308,25 @@ function UiKit.KeyHint(button: GuiObject, key: Enum.KeyCode, pad: Enum.KeyCode)
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 	refresh()
+end
+
+-- Anel dourado pulsando em volta de um botão: "é aqui". Some junto com o que for devolvido (Destroy).
+function UiKit.PulseRing(target: GuiObject, radius: number): Frame
+	local ring = Instance.new("Frame")
+	ring.Name = "PulseRing"
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.new(1, 4, 1, 4)
+	ring.BackgroundTransparency = 1
+	ring.ZIndex = 6
+	ring.Parent = target
+	UiKit.Corner(ring, radius + 2)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = UiKit.Colors.Gold
+	stroke.Thickness = 4
+	stroke.Parent = ring
+	TweenService:Create(stroke, TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.75 }):Play()
+	return ring
 end
 
 -- Botão quadrado do menu lateral: ícone saindo por cima e o nome embaixo. O tamanho vem do UIGridLayout.

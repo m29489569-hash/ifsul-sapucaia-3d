@@ -438,8 +438,9 @@ local function fit()
 	-- No celular o painel de disputa ocupa o lugar do radar, longe dos painéis e dos botões da esquerda
 	fight.AnchorPoint = Vector2.new(if short then 1 else 0.5, 0)
 	fight.Position = if short then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 64 else 70)
-	-- 324: até onde vai a fileira de botões do topo no celular
-	fightScale.Scale = if corner then math.min(0.78, (size.X - 324) / 400) else math.min(1, (size.X - 24) / 400)
+	-- Até onde vai a fileira de quatro botões do topo no celular
+	local menuEnd = 144 + 4 * UiKit.TouchSize(UiKit.ScaleFor(gui.AbsoluteSize))
+	fightScale.Scale = if corner then math.min(0.78, (size.X - menuEnd) / 400) else math.min(1, (size.X - 24) / 400)
 	charge.Size = UDim2.fromOffset(math.clamp(size.X * 0.32, 190, 300), 24)
 	charge.Position = UDim2.new(0.5, 0, 1, if short then -92 else -128)
 	-- O botão de pular dos tablets é maior e não acompanha a nossa escala: o de laçar fica ao lado dele

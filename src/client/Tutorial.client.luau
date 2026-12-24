@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local TutorialSteps = require(IFSulFolder:WaitForChild("TutorialSteps"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
+local RunState = require(script.Parent:WaitForChild("RunState"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 
 local player = Players.LocalPlayer
@@ -31,11 +32,12 @@ UiKit.Corner(badge, 10)
 UiKit.Outline(badge, 2)
 local badgeText = UiKit.Label(badge, "", 16)
 badgeText.Size = UDim2.fromScale(1, 1)
+local glyph = UiKit.CenterIcon(badge, "", 0.86) -- botão do controle
+glyph.Visible = false
 local title = UiKit.Label(card, "", 18, UiKit.Colors.Text)
 title.TextXAlignment = Enum.TextXAlignment.Left
 local text = UiKit.Label(card, "", 14, UiKit.Colors.Soft)
 text.TextXAlignment = Enum.TextXAlignment.Left
-text.TextWrapped = true
 local skip = UiKit.Button(card, "Pular", UiKit.Colors.Slate, 14)
 skip.Name = "Skip"
 skip.AnchorPoint = Vector2.new(1, 0.5)
@@ -48,12 +50,13 @@ local function fit()
 	local box = if short then 32 else 46
 	badge.Position = UDim2.fromOffset(6, if short then 4 else 7)
 	badge.Size = UDim2.fromOffset(box, box)
-	title.Visible = not short
-	title.Position = UDim2.fromOffset(box + 16, 6)
-	title.Size = UDim2.new(1, -box - 92, 0, 20)
-	text.Position = UDim2.fromOffset(box + 14, if short then 1 else 26)
-	text.Size = UDim2.new(1, -box - (if short then 78 else 92), 0, if short then 38 else 32)
-	UiKit.Fit(text, if short then 13 else 14, 9)
+	local width = UDim2.new(1, -box - (if short then 78 else 92), 0, if short then 19 else 24)
+	title.Position = UDim2.fromOffset(box + 14, if short then 2 else 6)
+	title.Size = width
+	UiKit.Fit(title, if short then 15 else 19, 11)
+	text.Position = UDim2.fromOffset(box + 14, if short then 20 else 30)
+	text.Size = width
+	UiKit.Fit(text, if short then 14 else 17, 11)
 	skip.Position = UDim2.new(1, -8, 0.5, -2)
 	skip.Size = UDim2.fromOffset(if short then 52 else 62, if short then 28 else 34)
 end
@@ -113,24 +116,52 @@ end
 
 -- ===================== Passos =====================
 
-local function message(id: string): string
+-- Uma ação curta por vez, no formato do aparelho em uso. No controle, o botão certo aparece desenhado no
+-- quadro da esquerda; no toque, o botão da tela ganha um anel.
+local function message(id: string): (string, Enum.KeyCode?, string?)
 	local input = UserInputService.PreferredInput
 	local touch = input == Enum.PreferredInput.Touch
 	local pad = input == Enum.PreferredInput.Gamepad
 	if id == "run" then
-		local how = if touch then "o direcional ou o botão AUTO" elseif pad then "o analógico ou L1" else "W A S D, ou R para correr sozinho"
-		return string.format("Use %s. Quanto mais você corre, mais rápido fica!", how)
-	elseif id == "catch" then
-		local how = if touch then "Segure LAÇAR" elseif pad then "Segure R2" else "Segure o clique"
-		return string.format("Siga a seta até uma criatura. %s, solte no verde e depois segure para puxar.", how)
+		if touch then
+			return "Arraste o direcional ou toque AUTO", nil, "AutoButton"
+		elseif pad then
+			return "Analógico, ou este botão: AUTO", Enum.KeyCode.ButtonL1
+		end
+		return "W A S D, ou R para correr sozinho"
+	elseif id == "catch" or (id == "bank" and player:GetAttribute("Cargo") == nil) then
+		if not RunState.aiming then
+			return if id == "bank" then "Ela fugiu! Siga a seta até outra" else "Siga a seta até uma criatura"
+		elseif touch then
+			return "Segure LAÇAR e solte no verde", nil, "LassoButton"
+		elseif pad then
+			return "Segure e solte no verde", Enum.KeyCode.ButtonR2
+		end
+		return "Segure o clique e solte no verde"
 	elseif id == "bank" then
-		return if player:GetAttribute("Cargo") ~= nil
-			then "Siga o rastro verde até uma zona segura. Só lá a captura vira moedas."
-			else "Sua captura se foi! Lace outra e leve até uma zona segura."
+		return "Siga o rastro até a zona segura"
 	elseif id == "buy" then
-		return "Abra a Loja e compre o Tênis de Feira, na aba Tênis: você treina mais rápido."
+		return "Abra a Loja: ele acelera seu treino"
 	end
-	return "Abra as Metas: missões todo dia e o renascimento, que deixa você mais forte."
+	return "Abra: tem prêmio todo dia"
+end
+
+local ring: Frame? = nil
+local ringed: string? = nil
+local function ringOn(name: string?)
+	if name == ringed and (not ring or ring.Parent) then
+		return
+	end
+	if ring then
+		ring:Destroy()
+		ring = nil
+	end
+	ringed = name
+	local layer = playerGui:FindFirstChild(if name == "AutoButton" then "LacoSpeedHUD" else "LacoHUD")
+	local button = if name and layer then layer:FindFirstChild(name) else nil
+	if button and button:IsA("GuiObject") then
+		ring = UiKit.PulseRing(button, 60)
+	end
 end
 
 local shownStep = 0
@@ -146,14 +177,22 @@ local function refresh()
 		pointAt(if not step then nil elseif step.id == "buy" then "ShopButton" elseif step.id == "goals" then "GoalsButton" else nil)
 	end
 	if not step then
+		ringOn(nil)
 		return
 	end
+	local words, key, control = message(step.id)
+	text.Text = words
+	ringOn(if card.Visible then control else nil)
 	badgeText.Text = string.format("%d/%d", index, #TutorialSteps.List)
+	badgeText.Visible = key == nil
+	glyph.Visible = key ~= nil
+	if key then
+		glyph.Image = UserInputService:GetImageForKeyCode(key)
+	end
 	title.Text = step.title
-	local have = player:GetAttribute("TutorialHave")
-	text.Text = message(step.id)
-	if step.id == "run" and typeof(have) == "number" and have > 0 then
-		title.Text = string.format("%s  %d / %d m", step.title, have, step.goal)
+	if step.id == "run" then
+		local have = player:GetAttribute("TutorialHave")
+		title.Text = string.format("%s  %d / %d m", step.title, if typeof(have) == "number" then have else 0, step.goal)
 	end
 end
 

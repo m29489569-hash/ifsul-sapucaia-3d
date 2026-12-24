@@ -1,6 +1,7 @@
 --!strict
 -- Painéis à esquerda (carga nas costas, GPS e lenda) e avisos de guardar, roubar e desbloquear.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -256,7 +257,11 @@ announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: nu
 end)
 
 rebornRE.OnClientEvent:Connect(function(rebirths: number)
-	LassoHud.Toast(string.format("Renascimento %d! Treino mais rápido para sempre!", rebirths), PURPLE, 4)
+	if rebirths == 1 then
+		LassoHud.Toast("Renasceu! Agora você pode roubar, e também ser roubado!", PURPLE, 6)
+	else
+		LassoHud.Toast(string.format("Renascimento %d! Treino mais rápido para sempre!", rebirths), PURPLE, 4)
+	end
 	goodSound:Play()
 end)
 
@@ -353,7 +358,21 @@ local function refresh(root: BasePart)
 	end
 end
 
+-- O feixe das estações engrossa com a distância para continuar visível de longe
+local function widenBeams(here: Vector3)
+	for _, beam in ipairs(CollectionService:GetTagged("StationBeam")) do
+		if beam:IsA("BasePart") then
+			local distance = ((beam.Position - here) * FLAT).Magnitude
+			local width = math.round(math.clamp(distance * 0.02, 2.4, 16))
+			if math.abs(beam.Size.Y - width) >= 1 then
+				beam.Size = Vector3.new(beam.Size.X, width, width)
+			end
+		end
+	end
+end
+
 local nextRefresh = 0
+local nextBeams = 0
 RunService:BindToRenderStep("LacoWorldHud", Enum.RenderPriority.Camera.Value + 4, function()
 	local now = os.clock()
 	if now < nextRefresh then
@@ -364,6 +383,10 @@ RunService:BindToRenderStep("LacoWorldHud", Enum.RenderPriority.Camera.Value + 4
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 	if root and root:IsA("BasePart") then
 		refresh(root)
+		if now >= nextBeams then
+			nextBeams = now + 0.5
+			widenBeams(root.Position)
+		end
 	end
 end)
 

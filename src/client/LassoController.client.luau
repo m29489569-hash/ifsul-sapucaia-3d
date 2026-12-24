@@ -623,6 +623,7 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 	local root = currentRoot()
 	local now = os.clock()
 	if not root then
+		RunState.aiming = false
 		marker.Enabled = false
 		return
 	end
@@ -695,6 +696,7 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 	local prey = if targetPlayer then rootOf(targetPlayer) else nil
 	local adornee: Instance? = if prey then prey.Parent elseif target and target.rig then target.rig.model else nil
 	marker.Enabled = adornee ~= nil
+	RunState.aiming = adornee ~= nil
 	marker.Adornee = adornee
 
 	local started = chargeStart

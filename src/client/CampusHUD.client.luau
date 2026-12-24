@@ -109,7 +109,7 @@ local function applyTopLeftLayout()
 	local short = UiKit.IsShort(screenGui.AbsoluteSize)
 	local scale = UiKit.ScaleFor(screenGui.AbsoluteSize)
 	local pill = if short then Vector2.new(96, 38) else Vector2.new(158, 46)
-	local cell = if short then 45 else 74
+	local cell = if short then UiKit.TouchSize(scale) else 74
 	local gap = if short then 6 else 10
 	topLeftScale.Scale = scale
 	topLeftHud.Position = UDim2.fromOffset((if short then 14 else 18) * scale, (if short then 6 else 12) * scale)
@@ -229,6 +229,11 @@ local ownedSet: { [string]: boolean } = {}
 local worn: { [string]: string } = {}
 local shopKind = "lasso"
 local isPurchasing = false
+-- No tutorial, a primeira melhoria fica marcada até ser comprada
+local function isRecommended(itemId: string): boolean
+	local step = TutorialSteps.List[tonumber(player:GetAttribute("Tutorial")) or 0]
+	return step ~= nil and step.item == itemId
+end
 
 local function setShopToast(msg: string, isOk: boolean?)
 	shopToast.Text = msg
@@ -330,6 +335,10 @@ rebuildShopGrid = function()
 		card.BackgroundColor3 = if equipped then UiKit.Shade(UiKit.Colors.Good, -0.25) else UiKit.Colors.Main:Lerp(item.accentColor, 0.45)
 		card.Parent = shopGridFrame
 		UiKit.Skin(card, 14, 3, 5)
+		local recommended = not owned and isRecommended(item.id)
+		if recommended then
+			UiKit.PulseRing(card, 14)
+		end
 
 		-- Laço sobre a cor real da corda; rastro mostra as próprias cores
 		local iconBox = Instance.new("Frame")
@@ -354,7 +363,12 @@ rebuildShopGrid = function()
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-		local rarityLbl = UiKit.Label(card, item.rarity, 15, UiKit.Shade(item.accentColor, 0.35))
+		local rarityLbl = UiKit.Label(
+			card,
+			if recommended then "Comece por este!" else item.rarity,
+			15,
+			if recommended then UiKit.Colors.Gold else UiKit.Shade(item.accentColor, 0.35)
+		)
 		rarityLbl.Size = UDim2.new(1, -74, 0, 18)
 		rarityLbl.Position = UDim2.fromOffset(if shopShort then 58 else 66, if shopShort then 28 else 36)
 		rarityLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -365,7 +379,7 @@ rebuildShopGrid = function()
 		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
 		statsLbl.TextYAlignment = Enum.TextYAlignment.Top
 		if shopShort then
-			statsLbl.Text = string.gsub(statsLbl.Text, "\n", " • ")
+			statsLbl.Text = string.gsub(statsLbl.Text, "\n", if item.kind == "shoes" then " " else " • ")
 			statsLbl.Size = UDim2.new(1, -20, 0, 18)
 			statsLbl.Position = UDim2.fromOffset(10, 51)
 			UiKit.Fit(statsLbl, 14, 9)
@@ -389,7 +403,7 @@ rebuildShopGrid = function()
 			local text = string.format("%d renascimento%s", item.rebirths, if item.rebirths == 1 then "" else "s")
 			UiKit.IconText(actionBtn, UiKit.Icons.Lock, text, 15).Size = UDim2.new(1, 0, 1, -3)
 		elseif not owned then
-			UiKit.IconText(actionBtn, UiKit.Icons.Coin, formatCoins(item.coinPrice), 19).Size = UDim2.new(1, 0, 1, -3)
+			UiKit.IconText(actionBtn, UiKit.Icons.Coin, (if recommended then "Comprar  " else "") .. formatCoins(item.coinPrice), 19).Size = UDim2.new(1, 0, 1, -3)
 		end
 
 		actionBtn.Activated:Connect(function()
