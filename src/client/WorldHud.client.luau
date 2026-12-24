@@ -128,11 +128,27 @@ end
 local function fit()
 	local short = UiKit.IsShort(gui.AbsoluteSize)
 	columnScale.Scale = if short then 0.78 else 1
-	local top = if short then 60 else 244
-	column.Position = UDim2.fromOffset(18, top)
-	-- Embaixo ficam o direcional (toque) ou só uma margem
-	local reserved = if UserInputService.TouchEnabled then 210 / math.min(1, UiKit.ScaleFor(gui.AbsoluteSize)) else 60
-	maxPanels = if short then 3 else math.clamp((UiKit.View(gui).Y - top - reserved) // 52, 2, #PRIORITY)
+	if short then
+		column.AnchorPoint = Vector2.new(0, 0)
+		column.Position = UDim2.fromOffset(18, 60)
+		layout.VerticalAlignment = Enum.VerticalAlignment.Top
+		maxPanels = 3
+		return
+	end
+	local view = UiKit.View(gui)
+	-- Em telas altas o bloco de moedas + botões fica no meio da esquerda (meia altura ≈ 109);
+	-- com toque (tablet) os avisos sobem para cima dele para ficar livres do direcional
+	if UserInputService.TouchEnabled then
+		column.AnchorPoint = Vector2.new(0, 1)
+		column.Position = UDim2.new(0, 12, 0.5, -121)
+		layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		maxPanels = math.clamp((view.Y * 0.5 - 121 - 12) // 52, 2, #PRIORITY)
+	else
+		column.AnchorPoint = Vector2.new(0, 0)
+		column.Position = UDim2.new(0, 12, 0.5, 121)
+		layout.VerticalAlignment = Enum.VerticalAlignment.Top
+		maxPanels = math.clamp((view.Y * 0.5 - 121 - 16) // 52, 2, #PRIORITY)
+	end
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()

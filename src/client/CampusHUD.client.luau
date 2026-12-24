@@ -112,7 +112,10 @@ local function applyTopLeftLayout()
 	local cell = if short then UiKit.TouchSize(scale) else 74
 	local gap = if short then 6 else 10
 	topLeftScale.Scale = scale
-	topLeftHud.Position = UDim2.fromOffset((if short then 14 else 18) * scale, (if short then 6 else 12) * scale)
+	topLeftHud.AnchorPoint = Vector2.new(0, if short then 0 else 0.5)
+	topLeftHud.Position = if short
+		then UDim2.fromOffset(14 * scale, 6 * scale)
+		else UDim2.new(0, 12 * scale, 0.5, 0)
 	topLeftLayout.FillDirection = if short then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	topLeftLayout.VerticalAlignment = if short then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top
 	topLeftLayout.Padding = UDim.new(0, if short then 7 else 13)
