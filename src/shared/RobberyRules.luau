@@ -16,7 +16,7 @@ RobberyRules.CHASE_MIN = 70
 RobberyRules.CHASE_MAX = 150
 RobberyRules.HUNTER_ADVANTAGE = 1.1
 
--- Distância em que a carga aparece no radar dos outros, por raridade
+-- Distância em que a carga é vista pelos outros, por raridade
 RobberyRules.VISIBLE_RADIUS = { 500, 800, 1300, 2200, 4000 }
 
 RobberyRules.DUEL_SECONDS = 12

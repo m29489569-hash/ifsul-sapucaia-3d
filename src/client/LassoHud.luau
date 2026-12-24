@@ -332,6 +332,11 @@ function LassoHud.ShowCatch(data: any)
 	if not species then
 		return
 	end
+	-- Captura comum repetida não merece parar a tela: basta um aviso curto
+	if not (data.isNew or data.isRecord or data.legend or data.mutation) and CreatureCatalog.RarityRank[species.rarity] < 3 then
+		LassoHud.Toast(string.format("%s  •  vale %d moedas", species.name, data.coins), CreatureCatalog.RarityColors[species.rarity], 1.8)
+		return
+	end
 	catchToken += 1
 	local token = catchToken
 	if catchCard then
@@ -433,8 +438,8 @@ local function fit()
 	-- No celular o painel de disputa ocupa o lugar do radar, longe dos painéis e dos botões da esquerda
 	fight.AnchorPoint = Vector2.new(if short then 1 else 0.5, 0)
 	fight.Position = if short then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 64 else 70)
-	-- 426: até onde vai a fileira de botões do topo no celular
-	fightScale.Scale = if corner then math.min(0.78, (size.X - 426) / 400) else math.min(1, (size.X - 24) / 400)
+	-- 324: até onde vai a fileira de botões do topo no celular
+	fightScale.Scale = if corner then math.min(0.78, (size.X - 324) / 400) else math.min(1, (size.X - 24) / 400)
 	charge.Size = UDim2.fromOffset(math.clamp(size.X * 0.32, 190, 300), 24)
 	charge.Position = UDim2.new(0.5, 0, 1, if short then -92 else -128)
 	-- O botão de pular dos tablets é maior e não acompanha a nossa escala: o de laçar fica ao lado dele

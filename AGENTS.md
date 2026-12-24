@@ -63,7 +63,7 @@ ifsul-sapucaia-3d/
 │   │   ├── CityTileCodec.luau      # Decodificador IFC2 por tile de 500 m em lotes sem travar o Studio
 │   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda
 │   │   ├── CityLoader.server.luau  # Carrega/descarrega tiles por raio a partir de ServerStorage.IFSulCity
-│   │   └── CampusServer.server.luau# Dia/Noite e buscador de salas (só para quem já está no câmpus)
+│   │   └── CampusServer.server.luau# Iluminação e atmosfera (sempre de dia)
 │   └── client/                     # -> StarterPlayer.StarterPlayerScripts.IFSul
 │       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, teleporte para pontos descobertos e GPS [M])
 │       ├── UiKit.luau                  # Tema de todas as telas: cores, fonte, ícones, botões e janelas
@@ -77,15 +77,15 @@ ifsul-sapucaia-3d/
 │       ├── CargoRenderer.luau          # Capturas nas costas, etiqueta e corda do roubo
 │       ├── CargoTrail.luau            # Rastro de setas até o ponto de coleta mais próximo (rota pelo TrafficGraph)
 │       ├── Rope.luau                   # Corda visual entre a mão e um ponto
-│       ├── WorldHud.client.luau        # Painéis de zona segura, carga, GPS e lenda; avisos
+│       ├── WorldHud.client.luau        # Painéis de carga, GPS e lenda; avisos
 │       ├── Gps.luau                    # Destino marcado no mapa
 │       ├── AlbumModal.luau             # Álbum de criaturas
 │       ├── GoalsModal.luau             # Janela Metas [J]: missões e renascimento
-│       ├── RankModal.luau              # Janela Ranking [L]
+│       ├── RankModal.luau              # Janela Ranking [L], aberta pelo botão em Metas
 │       ├── Tutorial.client.luau        # Cartão e seta do tutorial
 │       ├── Quality.client.luau         # Modo leve automático quando o FPS cai (RunState.lite)
 │       ├── Haptics.luau                # Vibração no celular e no controle
-│       └── CampusHUD.client.luau   # HUD institucional, Loja [B], Buscador [G], Mapa [M] e Dia/Noite [N]
+│       └── CampusHUD.client.luau   # Moedas, menu de botões, Loja [B] e Mapa [M]
 ├── tools/                          # Utilitários Python de manutenção
 │   ├── sync_campus_data.py         # Sincroniza data/*.json -> src/shared/CampusData.luau
 │   ├── generate_planta_baixa.py    # Gera planta-baixa técnica cotada (SVG/PNG)
@@ -110,7 +110,7 @@ ifsul-sapucaia-3d/
   - `Interiors` — pisos internos, divisórias e mobiliário das 92 salas
   - `Props` — árvores (ipês, araucárias), carros, postes, bancos, muros e portões
   - `Signage` — placas `SurfaceGui` (`CanCollide = false`)
-  - `Lights` — iluminação `PointLight` (ativada no modo noturno)
+  - `Lights` — iluminação `PointLight` (o jogo é sempre de dia: só as marcadas com `AlwaysOn` ficam acesas)
   - `CampusSpawn` — `SpawnLocation` na portaria principal
 - **Hierarquia da expansão urbana em `Workspace.IFSul_City` e `ServerStorage.IFSulCity`:**
   - `ServerStorage.IFSulCity.<cidade>` — `Index` (`StringValue` com `index.json`) e `Tiles` (`Folder` de `StringValue`s `.b64` no formato `IFC2`)
@@ -148,6 +148,7 @@ ifsul-sapucaia-3d/
 - **Balanceamento:** antes de mudar preço, treino ou exigência do renascimento, simule várias partidas e procure degraus em que o jogador fica parado.
 - **Missões:** o servidor conta com `Missions.Track(player, evento, quantidade, contexto)`. Evento novo precisa existir em `MissionCatalog`.
 - **Interface:** toda tela nova usa `UiKit` (`Window`, `Button`, `Label`, `Bar`, `Skin`, `Fit`). Não crie fonte, cor ou contorno à parte. Janela aberta com `UiKit.Window` já fecha as outras e esconde o HUD. Confira no simulador: celular (`iphone_7`), `vga`, tablet e PC.
+- **Tela limpa:** só entra no HUD o que ajuda a decidir o que fazer agora. Sem controle de dia/noite. O radar (`updateRadar`) aponta apenas criaturas Épicas, Lendárias, Raio ou Arco-íris, e qualquer uma nos passos do tutorial que pedem captura. Captura comum repetida é um aviso curto; o card fica para novidade, recorde, mutação e Raro ou acima. Quem roubou de você é marcado com "LADRÃO!" (`CargoRenderer`).
 - **Imagens da Creator Store:** o ID do decalque não serve em `ImageLabel`; use o `Texture` de dentro dele. Só entre em `UiKit.Icons` o que aparecer com `IsLoaded = true` no Play: imagens restritas ao autor falham para os jogadores.
 - **Tamanho de tela:** `UiKit.AutoScale(gui)` escala o ScreenGui inteiro; dentro dele calcule com `UiKit.View(gui)`, nunca com `AbsoluteSize` direto (divida por `UiKit.ScaleOf`). `IFSulHUD` não usa `AutoScale` por causa do mapa: lá cada janela tem a própria escala.
 - **Controles:** toda ação precisa de botão na tela (toque), tecla e botão do controle; mostre a tecla com `UiKit.KeyHint`.

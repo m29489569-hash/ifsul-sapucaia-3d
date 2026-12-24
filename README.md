@@ -24,8 +24,8 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 
 - 🏛️ **16 edificações reais** em escala 1:1 (portas de `2,1 m = 7,5 studs`, pé-direito de `4,8 m = 17,14 studs`), logo 3D institucional, caixa d'água, ginásio coberto, quadras esportivas, lago dos patos, estacionamentos e Av. Copacabana.
 - 🚪 **92 salas e ambientes internos mobiliados** e navegáveis a pé por todos os setores (`Setores 100–500`, `Bloco 800`, `Biblioteca`, `Sede Social` e `Educação Física`).
-- 🧭 **HUD Institucional em Luau:** detecção em tempo real da sala onde o jogador está, **Buscador de Salas e POIs (`[G]`)**, **Mapa Interativo das 3 Cidades (`[M]`)** com teleporte para pontos descobertos e GPS (Sapucaia do Sul, São Leopoldo e Portão) e alternância **Dia / Noite (`[N]`)**.
-- 🤠 **Laço Veloz (jogo principal):** corra para ficar cada vez mais rápido (de 28 a 400 km/h), siga o radar e lace **60 criaturas**: 12 aparecem nas três cidades e cada cidade tem mais 16 só dela. Na disputa, a criatura foge arrastando você, e é preciso equilibrar a tensão da corda e desviar do trânsito. Capturas rendem moedas, laços melhores, páginas do álbum e treino mais rápido, com progresso salvo entre sessões.
+- 🧭 **Tela limpa:** só moedas, quatro botões, velocímetro e o que importa no momento. O **Mapa Interativo das 3 Cidades (`[M]`)** tem teleporte para pontos descobertos e GPS (Sapucaia do Sul, São Leopoldo e Portão).
+- 🤠 **Laço Veloz (jogo principal):** corra para ficar cada vez mais rápido (de 28 a 400 km/h), procure pelas ruas e lace **60 criaturas**: 12 aparecem nas três cidades e cada cidade tem mais 16 só dela. Na disputa, a criatura foge arrastando você, e é preciso equilibrar a tensão da corda e desviar do trânsito. O radar só aparece no tutorial e para criaturas muito raras. Capturas rendem moedas, laços melhores, páginas do álbum e treino mais rápido, com progresso salvo entre sessões.
 - 🚉 **Estações e zonas seguras:** 18 estações em lugares reais das 3 cidades, além do câmpus. Nelas as capturas são guardadas e viram moedas. Sem criatura nas costas, o mapa teleporta de qualquer lugar para as já descobertas; para o resto, marca o destino no GPS.
 - 🟩 **Rastro de coleta:** com uma criatura nas costas, setas verdes no chão seguem as ruas até o ponto de coleta mais próximo.
 - 🪢 **Roubo:** a captura vai nas costas, visível a todos, e outro jogador pode laçá-la em um cabo de guerra até você chegar a uma zona segura. A vítima mantém o registro no álbum e recebe 30% do valor. Quem ainda não renasceu está protegido.
@@ -59,11 +59,9 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 | `C` / direcional para cima | Abrir o **Álbum de criaturas** |
 | `J` / direcional para baixo | Abrir as **Metas** (missões do dia e renascimento) |
 | `B` / direcional para a direita | Abrir a **Loja** |
-| `L` / `X` do controle | Abrir o **Ranking** |
+| `L` / `X` do controle / botão dentro de Metas | Abrir o **Ranking** |
 | `R` / `L1` / botão **AUTO** | Ligar ou desligar a corrida automática (vai para onde a câmera olha) |
-| `G` / tocar no painel do IFSul | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + ida direta, só dentro do câmpus) |
 | `M` / direcional para a esquerda | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, teleporte para pontos descobertos e GPS) |
-| `N` / `Y` / botão da lua | Alternar ciclo **Dia / Noite** (ativa iluminação dos postes e interiores) |
 | `Esc` / `B` do controle | Fechar a janela aberta |
 
 ---
@@ -91,10 +89,10 @@ ifsul-sapucaia-3d/
 │   │   ├── CityTileCodec.luau      # Decodificador de tiles urbanos IFC2 em lotes
 │   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda e pouso seguro
 │   │   ├── CityLoader.server.luau  # Carregamento por raio dos tiles em Workspace.IFSul_City
-│   │   └── CampusServer.server.luau# Controle de Dia/Noite e buscador de salas
+│   │   └── CampusServer.server.luau# Iluminação e atmosfera
 │   └── client/                     # StarterPlayerScripts.IFSul
 │       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, viagem e GPS [M])
-│       └── CampusHUD.client.luau   # HUD, detector de sala atual, buscador [G] e mapa [M]
+│       └── CampusHUD.client.luau   # Moedas, menu, loja [B] e mapa [M]
 ├── tools/
 │   ├── sync_campus_data.py         # Gera src/shared/CampusData.luau a partir de data/*.json
 │   ├── generate_planta_baixa.py    # Gera planta-baixa técnica cotada em SVG/PNG

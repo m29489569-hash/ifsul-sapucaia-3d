@@ -1,5 +1,5 @@
 --!strict
--- Painéis à esquerda (zona segura, carga nas costas, GPS e lenda) e avisos de guardar, roubar e desbloquear.
+-- Painéis à esquerda (carga nas costas, GPS e lenda) e avisos de guardar, roubar e desbloquear.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,7 +12,6 @@ local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
-local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CargoTrail = require(script.Parent:WaitForChild("CargoTrail"))
@@ -111,12 +110,11 @@ local function newPanel(name: string, order: number, icon: string, points: boole
 end
 
 local legendPanel = newPanel("Legend", 1, UiKit.Icons.Legend, true)
-local cargoPanel = newPanel("Cargo", 2, UiKit.Icons.Bag, true)
+local cargoPanel = newPanel("Cargo", 2, UiKit.Icons.Bag, false) -- quem aponta o caminho é o rastro no chão
 local newsPanel = newPanel("News", 3, UiKit.Icons.News, false)
-local zonePanel = newPanel("Zone", 4, UiKit.Icons.Safe, false)
 local gpsPanel = newPanel("Gps", 5, UiKit.Icons.Pin, true)
 -- Em telas baixas só cabem três painéis acima do direcional: ficam os primeiros desta lista
-local PRIORITY = { legendPanel, cargoPanel, newsPanel, gpsPanel, zonePanel }
+local PRIORITY = { legendPanel, cargoPanel, newsPanel, gpsPanel }
 local maxPanels = #PRIORITY
 
 local function show(panel: Panel, title: string, info: string, color: Color3)
@@ -129,7 +127,7 @@ end
 local function fit()
 	local short = UiKit.IsShort(gui.AbsoluteSize)
 	columnScale.Scale = if short then 0.78 else 1
-	local top = if short then 60 else 328
+	local top = if short then 60 else 244
 	column.Position = UDim2.fromOffset(18, top)
 	-- Embaixo ficam o direcional (toque) ou só uma margem
 	local reserved = if UserInputService.TouchEnabled then 210 / math.min(1, UiKit.ScaleFor(gui.AbsoluteSize)) else 60
@@ -214,9 +212,6 @@ local NOTICES: { [string]: (data: any) -> (string, Color3, number) } = {
 	tutorial = function(data)
 		return if data.done then string.format("Tutorial completo! +%d moedas. Boa caçada!", data.coins) else string.format("Muito bem! +%d moedas", data.coins), GREEN, 2.6
 	end,
-	finder = function()
-		return "O buscador só funciona dentro do câmpus", YELLOW, 2.4
-	end,
 }
 
 noticeRE.OnClientEvent:Connect(function(kind: string, data: any)
@@ -260,14 +255,9 @@ announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: nu
 	end
 end)
 
-rebornRE.OnClientEvent:Connect(function(userId: number, who: string, rebirths: number)
-	if userId == player.UserId then
-		LassoHud.Toast(string.format("Renascimento %d! Treino mais rápido para sempre!", rebirths), PURPLE, 4)
-		goodSound:Play()
-	else
-		show(newsPanel, who, string.format("Chegou ao renascimento %d", rebirths), PURPLE)
-		newsUntil = os.clock() + 6
-	end
+rebornRE.OnClientEvent:Connect(function(rebirths: number)
+	LassoHud.Toast(string.format("Renascimento %d! Treino mais rápido para sempre!", rebirths), PURPLE, 4)
+	goodSound:Play()
 end)
 
 -- ===================== Atualização =====================
@@ -288,17 +278,9 @@ end
 local function refresh(root: BasePart)
 	local here = root.Position
 
-	local zoneId = player:GetAttribute("SafeZone")
-	local zone = if typeof(zoneId) == "string" then SafeZones.Get(zoneId) else nil
-	if zone then
-		show(zonePanel, zone.name, if zoneId == SafeZones.HOME then "Zona segura  •  toque e ache salas" else "Zona segura  •  teleporte pelo Mapa", GREEN)
-	else
-		zonePanel.frame.Visible = false
-	end
-
 	local cargo = CargoRenderer.CargoOf(player)
 	local best = CargoRenderer.Best(player)
-	if best and not zone then
+	if best and player:GetAttribute("SafeZone") == nil then
 		local station, distance = CargoTrail.Target(here)
 		local value = player:GetAttribute("CargoValue")
 		local chased = typeof(player:GetAttribute("ChaseSpeed")) == "number"
@@ -314,7 +296,6 @@ local function refresh(root: BasePart)
 			),
 			if chased then RED else GREEN
 		)
-		point(cargoPanel, here, station.cframe.Position)
 	else
 		cargoPanel.frame.Visible = false
 	end

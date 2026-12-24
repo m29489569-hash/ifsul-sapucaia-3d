@@ -111,12 +111,21 @@ local function progress(parent: Instance, order: number, ratio: number, text: st
 	barText.Text = text
 end
 
-function GoalsModal.Init(parent: ScreenGui): Controller
+function GoalsModal.Init(parent: ScreenGui, openRanking: () -> ()): Controller
 	local state: any = nil
 	local receivedAt = 0
 
 	local window = UiKit.Window(parent, "Goals", "Metas", UiKit.Colors.Orange, UiKit.Icons.Goals, Vector2.new(840, 560))
 	local backdrop, modal, close = window.backdrop, window.content, window.close
+	local rankButton = UiKit.Button(window.header, "", UiKit.Colors.Gold, 16)
+	rankButton.Name = "RankButton"
+	rankButton.AnchorPoint = Vector2.new(1, 0.5)
+	rankButton.Position = UDim2.new(1, -66, 0.5, -3)
+	rankButton.Size = UDim2.fromOffset(120, 34)
+	rankButton.ZIndex = 3
+	UiKit.IconText(rankButton, UiKit.Icons.Trophy, "Ranking", 16).Size = UDim2.new(1, 0, 1, -3)
+	UiKit.KeyHint(rankButton, Enum.KeyCode.L, Enum.KeyCode.ButtonX)
+	rankButton.Activated:Connect(openRanking)
 
 	local function column(name: string, x: number, width: number): ScrollingFrame
 		local frame = make("ScrollingFrame", {

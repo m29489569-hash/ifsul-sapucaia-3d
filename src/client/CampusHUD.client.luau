@@ -1,11 +1,7 @@
 --!strict
--- HUD institucional do IFSul — Câmpus Sapucaia do Sul (Roblox)
--- Exibe contador de moedas, Buscador de Salas/POIs [G],
--- Loja de Laços [B], Mapa [M] e alternância Dia/Noite local [N]. A corrida fica em RunController.
+-- HUD principal: moedas, menu de botões, Loja [B] e Mapa [M]. A corrida fica em RunController.
 
-local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -17,14 +13,11 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
-local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
-local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local TutorialSteps = require(IFSulFolder:WaitForChild("TutorialSteps"))
 local CityMapModal = require(script.Parent:WaitForChild("CityMapModal"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local remotes = IFSulFolder:WaitForChild("Remotes")
-local teleportRemote = remotes:WaitForChild("TeleportToLocation") :: RemoteEvent
 local travelRF = remotes:WaitForChild("StationTravel") :: RemoteFunction
 local shopGetStateRF = remotes:WaitForChild("ShopGetState") :: RemoteFunction
 local shopBuyRF = remotes:WaitForChild("ShopBuyOrEquip") :: RemoteFunction
@@ -45,8 +38,6 @@ posterObservedRE.OnClientEvent:Connect(function(posterName: unknown)
 		prompt.Enabled = false
 	end
 end)
-
-local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
 -- Remove HUD antigo se recarregado
 local oldGui = playerGui:FindFirstChild("IFSulHUD")
@@ -112,15 +103,6 @@ local mapBtn = UiKit.MenuButton(menu, "MapButton", "Mapa", UiKit.Colors.Main, Ui
 UiKit.KeyHint(shopBtn, Enum.KeyCode.B, Enum.KeyCode.DPadRight)
 UiKit.KeyHint(mapBtn, Enum.KeyCode.M, Enum.KeyCode.DPadLeft)
 
-local timeBtn = UiKit.MenuButton(menu, "TimeButton", "", UiKit.Colors.Slate, UiKit.Icons.Moon, 6)
-UiKit.KeyHint(timeBtn, Enum.KeyCode.N, Enum.KeyCode.ButtonY)
-local function refreshTimeButton(night: boolean)
-	timeBtn.BackgroundColor3 = if night then UiKit.Colors.Main else UiKit.Colors.Slate;
-	(timeBtn:FindFirstChild("Icon") :: ImageLabel).Image = if night then UiKit.Icons.Sun else UiKit.Icons.Moon;
-	(timeBtn:FindFirstChild("Label") :: TextLabel).Text = if night then "Dia" else "Noite"
-end
-refreshTimeButton(false)
-
 local topLeftScale = Instance.new("UIScale")
 topLeftScale.Parent = topLeftHud
 local function applyTopLeftLayout()
@@ -142,8 +124,8 @@ local function applyTopLeftLayout()
 	coinLbl.TextSize = if short then 19 else 25
 	menuGrid.CellSize = UDim2.fromOffset(cell, cell)
 	menuGrid.CellPadding = UDim2.fromOffset(gap, gap)
-	menuGrid.FillDirectionMaxCells = if short then 6 else 2
-	menu.Size = if short then UDim2.fromOffset(cell * 6 + gap * 5, cell) else UDim2.fromOffset(cell * 2 + gap, cell * 3 + gap * 2)
+	menuGrid.FillDirectionMaxCells = if short then 4 else 2
+	menu.Size = if short then UDim2.fromOffset(cell * 4 + gap * 3, cell) else UDim2.fromOffset(cell * 2 + gap, cell * 2 + gap)
 end
 screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyTopLeftLayout)
 applyTopLeftLayout()
@@ -182,260 +164,6 @@ end
 
 updateCoinsDisplay()
 player:GetAttributeChangedSignal("Coins"):Connect(updateCoinsDisplay)
-
--- Lógica de Dia / Noite LOCAL (cada jogador escolhe seu horário sem afetar outros jogadores)
-local isNight = false
-local lightsConn: RBXScriptConnection? = nil
-
-local function applyLightState(desc: Instance, night: boolean)
-	if desc:IsA("PointLight") then
-		local alwaysOn = desc:GetAttribute("AlwaysOn") == true
-		desc.Enabled = alwaysOn or night
-		if alwaysOn then
-			local targetB = if night then desc:GetAttribute("NightBrightness") else desc:GetAttribute("DayBrightness")
-			if typeof(targetB) == "number" then
-				desc.Brightness = targetB
-			end
-		end
-	end
-end
-
-local function bindCampusLights(lightsFolder: Instance)
-	if lightsConn then
-		lightsConn:Disconnect()
-		lightsConn = nil
-	end
-	for _, desc in ipairs(lightsFolder:GetDescendants()) do
-		applyLightState(desc, isNight)
-	end
-	lightsConn = lightsFolder.DescendantAdded:Connect(function(desc: Instance)
-		applyLightState(desc, isNight)
-	end)
-end
-
-local function applyCityStreetLights(night: boolean)
-	for _, inst in ipairs(CollectionService:GetTagged("CityStreetLight")) do
-		if inst:IsA("Light") then
-			inst.Enabled = night
-		end
-	end
-end
-
-CollectionService:GetInstanceAddedSignal("CityStreetLight"):Connect(function(inst: Instance)
-	if inst:IsA("Light") then
-		inst.Enabled = isNight
-	end
-end)
-
-local function ensureLightsBinding()
-	local campus = Workspace:FindFirstChild("IFSul_Campus")
-	local lightsFolder = if campus then campus:FindFirstChild("Lights") else nil
-	if lightsFolder then
-		bindCampusLights(lightsFolder)
-	end
-	applyCityStreetLights(isNight)
-end
-
-local function applyLocalLighting(night: boolean)
-	isNight = night
-	refreshTimeButton(night)
-	Lighting:SetAttribute("IFSulIsNight", night) -- consumido pelo sistema de tráfego (faróis/lanternas)
-	local preset = if night then Config.Lighting.Night else Config.Lighting.Day
-	Lighting.ClockTime = preset.ClockTime
-	Lighting.Brightness = preset.Brightness
-	Lighting.Ambient = preset.Ambient
-	Lighting.OutdoorAmbient = preset.OutdoorAmbient
-	Lighting.EnvironmentDiffuseScale = preset.EnvironmentDiffuseScale
-	Lighting.EnvironmentSpecularScale = preset.EnvironmentSpecularScale
-	Lighting.ShadowSoftness = preset.ShadowSoftness
-	Lighting.ColorShift_Top = preset.ColorShift_Top
-	Lighting.GeographicLatitude = Config.GeographicLatitude
-
-	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
-	if atmosphere then
-		atmosphere.Density = preset.AtmosphereDensity
-		atmosphere.Color = preset.AtmosphereColor
-		atmosphere.Decay = preset.AtmosphereDecay
-		atmosphere.Haze = preset.AtmosphereHaze
-	end
-
-	local colorCorrection = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
-	if colorCorrection then
-		colorCorrection.Brightness = preset.ColorCorrection.Brightness
-		colorCorrection.Contrast = preset.ColorCorrection.Contrast
-		colorCorrection.Saturation = preset.ColorCorrection.Saturation
-		colorCorrection.TintColor = preset.ColorCorrection.TintColor
-	end
-
-	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
-	if bloom then
-		bloom.Intensity = preset.Bloom.Intensity
-		bloom.Size = preset.Bloom.Size
-		bloom.Threshold = preset.Bloom.Threshold
-	end
-
-	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
-	if sunRays then
-		sunRays.Intensity = preset.SunRays.Intensity
-		sunRays.Spread = preset.SunRays.Spread
-	end
-
-	ensureLightsBinding()
-end
-
-ensureLightsBinding()
-timeBtn.Activated:Connect(function()
-	applyLocalLighting(not isNight)
-end)
-
--- Buscador de salas e pontos do câmpus
-local finder = UiKit.Window(screenGui, "RoomFinder", "Buscador de salas", UiKit.Colors.Teal, UiKit.Icons.Search, Vector2.new(500, 520))
-local modalBackdrop, modal, closeBtn = finder.backdrop, finder.content, finder.close
-
-local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.new(1, -20, 0, 38)
-searchBox.Position = UDim2.fromOffset(10, 10)
-searchBox.BackgroundColor3 = UiKit.Colors.Dark
-searchBox.Font = UiKit.Font
-searchBox.TextSize = 15
-searchBox.TextColor3 = Config.Colors.TextPrimary
-searchBox.PlaceholderText = "Buscar sala (ex: 112, Cantina, Biblioteca, Auditório)..."
-searchBox.PlaceholderColor3 = UiKit.Colors.Soft
-searchBox.ClearTextOnFocus = false
-searchBox.Text = ""
-searchBox.Parent = modal
-
-local sbCorner = Instance.new("UICorner")
-sbCorner.CornerRadius = UDim.new(0, 8)
-sbCorner.Parent = searchBox
-
-local countLbl = Instance.new("TextLabel")
-countLbl.Size = UDim2.new(1, -24, 0, 18)
-countLbl.Position = UDim2.fromOffset(12, 51)
-countLbl.BackgroundTransparency = 1
-countLbl.Font = UiKit.Font
-countLbl.TextSize = 13
-countLbl.TextXAlignment = Enum.TextXAlignment.Left
-countLbl.TextColor3 = UiKit.Colors.Soft
-countLbl.Text = ""
-countLbl.Parent = modal
-
-local listFrame = Instance.new("ScrollingFrame")
-listFrame.Size = UDim2.new(1, -20, 1, -80)
-listFrame.Position = UDim2.fromOffset(10, 72)
-listFrame.BackgroundTransparency = 1
-listFrame.ScrollBarThickness = 6
-listFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-listFrame.CanvasSize = UDim2.fromOffset(0, 0)
-listFrame.Parent = modal
-
-local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 6)
-layout.Parent = listFrame
-
-type SearchItem = {
-	key: string,
-	label: string,
-	searchText: string,
-	badgeColor: Color3,
-}
-
-local allItems: { SearchItem } = {
-	{
-		key = "spawn",
-		label = "Portaria Principal (Spawn)",
-		searchText = "portaria principal entrada spawn inicio",
-		badgeColor = Config.Colors.IFSulGreen,
-	},
-}
-
-for _, poi in ipairs(CampusData.POIs) do
-	table.insert(allItems, {
-		key = "poi:" .. poi.id,
-		label = "POI • " .. poi.title,
-		searchText = string.lower(poi.title .. " " .. poi.subtitle),
-		badgeColor = Config.Colors.IFSulRed,
-	})
-end
-
-for _, room in ipairs(CampusData.Rooms) do
-	local sec = CampusData.Sectors[room.sector]
-	local badge = if sec then sec.color else Config.Colors.IFSulGreen
-	local aliasStr = table.concat(room.aliases, " ")
-	local label = if room.code ~= "" then (room.code .. " — " .. room.name) else room.name
-	table.insert(allItems, {
-		key = "room:" .. room.id,
-		label = label,
-		searchText = string.lower(room.code .. " " .. room.name .. " " .. aliasStr .. " setor " .. room.sector),
-		badgeColor = badge,
-	})
-end
-
-local function setFinderVisible(visible: boolean)
-	if visible and cityMapController then
-		cityMapController.SetVisible(false)
-	end
-	modalBackdrop.Visible = visible
-	if visible and not isTouchOnly then
-		searchBox:CaptureFocus()
-	end
-end
-
-local function rebuildList(query: string)
-	for _, child in ipairs(listFrame:GetChildren()) do
-		if child:IsA("TextButton") then
-			child:Destroy()
-		end
-	end
-	local q = string.lower(query)
-	local shown = 0
-	for _, item in ipairs(allItems) do
-		if q == "" or string.find(item.searchText, q, 1, true) then
-			shown += 1
-			local row = Instance.new("TextButton")
-			row.Size = UDim2.new(1, -10, 0, 36)
-			row.BackgroundColor3 = UiKit.Colors.Slate
-			row.Font = UiKit.Font
-			row.TextSize = 15
-			row.TextXAlignment = Enum.TextXAlignment.Left
-			row.TextTruncate = Enum.TextTruncate.AtEnd
-			row.TextColor3 = Config.Colors.TextPrimary
-			row.Text = "   " .. item.label
-			row.Parent = listFrame
-
-			local rc = Instance.new("UICorner")
-			rc.CornerRadius = UDim.new(0, 6)
-			rc.Parent = row
-
-			local bar = Instance.new("Frame")
-			bar.Size = UDim2.new(0, 4, 1, -8)
-			bar.Position = UDim2.fromOffset(4, 4)
-			bar.BackgroundColor3 = item.badgeColor
-			bar.BorderSizePixel = 0
-			bar.Parent = row
-
-			row.Activated:Connect(function()
-				teleportRemote:FireServer(item.key)
-				setFinderVisible(false)
-			end)
-		end
-	end
-
-	countLbl.Text = if shown == 1 then "1 local encontrado" else (tostring(shown) .. " locais encontrados")
-end
-
-rebuildList("")
-
-searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	rebuildList(searchBox.Text)
-end)
-
-closeBtn.Activated:Connect(function()
-	setFinderVisible(false)
-end)
-modalBackdrop.Activated:Connect(function()
-	setFinderVisible(false)
-end)
 
 -- ============================================================================
 -- LOJA (MOEDAS)
@@ -695,7 +423,6 @@ local function setShopVisible(visible: boolean)
 		if step and step.id == "buy" then
 			shopKind = "shoes"
 		end
-		modalBackdrop.Visible = false
 		rebuildShopGrid()
 	end
 end
@@ -705,7 +432,6 @@ shopBtn.Activated:Connect(function()
 end)
 cityMapController = CityMapModal.Init(screenGui, travelRF, function()
 	shopBackdrop.Visible = false
-	modalBackdrop.Visible = false
 end)
 mapBtn.Activated:Connect(function()
 	if cityMapController then
@@ -798,16 +524,6 @@ end
 screenGui.ChildAdded:Connect(watchWindow)
 player:GetAttributeChangedSignal("Lassoing"):Connect(syncWindows)
 
--- No câmpus, tocar no painel da zona segura abre o buscador de salas
-task.spawn(function()
-	local zone = playerGui:WaitForChild("LacoWorldHUD"):WaitForChild("Panels"):WaitForChild("Zone") :: TextButton
-	zone.Activated:Connect(function()
-		if player:GetAttribute("SafeZone") == SafeZones.HOME then
-			setFinderVisible(true)
-		end
-	end)
-end)
-
 -- Atalhos de teclado e controle
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if input.KeyCode == Enum.KeyCode.Escape then
@@ -817,10 +533,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		end
 		if shopBackdrop.Visible then
 			setShopVisible(false)
-			return
-		end
-		if modalBackdrop.Visible then
-			setFinderVisible(false)
 			return
 		end
 	end
@@ -837,14 +549,9 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	end
 	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.DPadRight then
 		setShopVisible(not shopBackdrop.Visible)
-	elseif input.KeyCode == Enum.KeyCode.G then
-		setShopVisible(false)
-		setFinderVisible(not modalBackdrop.Visible)
 	elseif input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.DPadLeft then
 		if cityMapController then
 			cityMapController.Toggle()
 		end
-	elseif input.KeyCode == Enum.KeyCode.N or input.KeyCode == Enum.KeyCode.ButtonY then
-		applyLocalLighting(not isNight)
 	end
 end)

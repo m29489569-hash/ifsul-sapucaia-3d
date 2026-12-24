@@ -45,7 +45,7 @@ rebirthRF.OnServerInvoke = function(player: Player)
 	profile.points = 0
 	PlayerData.PublishProgress(player)
 	Missions.Publish(player) -- os prêmios cresceram
-	rebornRE:FireAllClients(player.UserId, player.DisplayName, profile.rebirths)
+	rebornRE:FireClient(player, profile.rebirths)
 	return { ok = true, rebirths = profile.rebirths }
 end
 

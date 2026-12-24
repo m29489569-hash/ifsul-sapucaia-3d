@@ -313,17 +313,6 @@ function CityMapModal.Init(
 	titleLbl.ZIndex = 34
 	titleLbl.Parent = header
 
-	local subtitleHeaderLbl = Instance.new("TextLabel")
-	subtitleHeaderLbl.Position = UDim2.fromOffset(56, 25)
-	subtitleHeaderLbl.Size = UDim2.fromOffset(200, 16)
-	subtitleHeaderLbl.BackgroundTransparency = 1
-	subtitleHeaderLbl.Font = UiKit.Font
-	subtitleHeaderLbl.TextSize = 14
-	subtitleHeaderLbl.TextXAlignment = Enum.TextXAlignment.Left
-	subtitleHeaderLbl.TextColor3 = UiKit.Colors.Soft
-	subtitleHeaderLbl.Text = "Sapucaia • São Leopoldo • Portão"
-	subtitleHeaderLbl.ZIndex = 34
-	subtitleHeaderLbl.Parent = header
 
 	-- Barra segmentada compacta de filtros regionais
 	local filterTrack = Instance.new("Frame")
@@ -346,19 +335,6 @@ function CityMapModal.Init(
 	filterLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	filterLayout.Parent = filterTrack
 
-	local keyHintLbl = Instance.new("TextLabel")
-	keyHintLbl.AnchorPoint = Vector2.new(1, 0.5)
-	keyHintLbl.Position = UDim2.new(1, -48, 0.5, 0)
-	keyHintLbl.Size = UDim2.fromOffset(44, 24)
-	keyHintLbl.BackgroundColor3 = UiKit.Colors.Well
-	keyHintLbl.Font = UiKit.Font
-	keyHintLbl.TextSize = 12
-	keyHintLbl.TextColor3 = UiKit.Colors.Soft
-	keyHintLbl.Text = "ESC"
-	keyHintLbl.ZIndex = 34
-	keyHintLbl.Parent = header
-	createCorner(keyHintLbl, 6)
-	createStroke(keyHintLbl, UiKit.Colors.Outline, 1, 0.35)
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Name = "CloseButton"
@@ -583,32 +559,6 @@ function CityMapModal.Init(
 	createStroke(playerTag, Color3.fromRGB(36, 224, 248), 1, 0.35)
 	createPadding(playerTag, 6, 6, 1, 1)
 
-	-- Rosa dos ventos cartográfica (canto superior esquerdo)
-	local compass = Instance.new("Frame")
-	compass.Name = "CompassBadge"
-	compass.Position = UDim2.fromOffset(12, 12)
-	compass.Size = UDim2.fromOffset(38, 38)
-	compass.BackgroundColor3 = UiKit.Colors.Dark
-	compass.BackgroundTransparency = 0.1
-	compass.ZIndex = 46
-	compass.Parent = mapViewport
-	createCorner(compass, 99)
-	createStroke(compass, UiKit.Colors.Outline, 1.2, 0.2)
-
-	local compassArrow = UiKit.Image(compass, UiKit.Icons.Arrow, UDim2.new(1, 0, 0, 17), UDim2.fromOffset(0, 3))
-	compassArrow.ImageColor3 = Color3.fromRGB(248, 88, 92)
-	compassArrow.ZIndex = 47
-
-	local compassN = Instance.new("TextLabel")
-	compassN.Position = UDim2.fromOffset(0, 17)
-	compassN.Size = UDim2.new(1, 0, 0, 16)
-	compassN.BackgroundTransparency = 1
-	compassN.Font = UiKit.Font
-	compassN.TextSize = 13
-	compassN.TextColor3 = Color3.fromRGB(220, 234, 250)
-	compassN.Text = "N"
-	compassN.ZIndex = 47
-	compassN.Parent = compass
 
 	-- Dock vertical uniforme de ferramentas de câmera (canto superior direito)
 	local controlsDock = Instance.new("Frame")
@@ -654,17 +604,6 @@ function CityMapModal.Init(
 	end
 
 	local zoomInBtn = makeDockBtn("ZoomIn", "+", 1, 17)
-	local zoomReadout = Instance.new("TextLabel")
-	zoomReadout.LayoutOrder = 2
-	zoomReadout.Size = UDim2.fromOffset(34, 16)
-	zoomReadout.BackgroundTransparency = 1
-	zoomReadout.Font = UiKit.Font
-	zoomReadout.TextSize = 11
-	zoomReadout.TextColor3 = UiKit.Colors.Soft
-	zoomReadout.Text = "1.0×"
-	zoomReadout.ZIndex = 47
-	zoomReadout.Parent = controlsDock
-
 	local zoomOutBtn = makeDockBtn("ZoomOut", "−", 3, 17)
 
 	local dockDiv = Instance.new("Frame")
@@ -679,135 +618,6 @@ function CityMapModal.Init(
 	UiKit.CenterIcon(centerPlayerBtn, UiKit.Icons.Center, 0.8).ZIndex = 48
 	local overviewBtn = makeDockBtn("Overview", "", 6, 14)
 	UiKit.CenterIcon(overviewBtn, UiKit.Icons.Globe, 0.86).ZIndex = 48
-
-	-- Barra inferior do mapa: Legenda + Escala cartográfica
-	local bottomBar = Instance.new("Frame")
-	bottomBar.AnchorPoint = Vector2.new(0, 1)
-	bottomBar.Position = UDim2.new(0, 12, 1, -10)
-	bottomBar.Size = UDim2.new(1, -24, 0, 28)
-	bottomBar.BackgroundTransparency = 1
-	bottomBar.ZIndex = 46
-	bottomBar.Parent = mapViewport
-
-	local legendPill = Instance.new("Frame")
-	legendPill.AnchorPoint = Vector2.new(0, 0.5)
-	legendPill.Position = UDim2.fromScale(0, 0.5)
-	legendPill.AutomaticSize = Enum.AutomaticSize.X
-	legendPill.Size = UDim2.fromOffset(0, 26)
-	legendPill.BackgroundColor3 = UiKit.Colors.Dark
-	legendPill.BackgroundTransparency = 0.1
-	legendPill.ZIndex = 46
-	legendPill.Parent = bottomBar
-	createCorner(legendPill, 8)
-	createStroke(legendPill, UiKit.Colors.Outline, 1, 0.3)
-	createPadding(legendPill, 9, 10, 0, 0)
-
-	local legLayout = Instance.new("UIListLayout")
-	legLayout.FillDirection = Enum.FillDirection.Horizontal
-	legLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	legLayout.Padding = UDim.new(0, 10)
-	legLayout.Parent = legendPill
-
-	for _, cInfo in ipairs(CityMapData.Cities) do
-		local item = Instance.new("Frame")
-		item.AutomaticSize = Enum.AutomaticSize.X
-		item.Size = UDim2.fromOffset(0, 18)
-		item.BackgroundTransparency = 1
-		item.ZIndex = 47
-		item.Parent = legendPill
-
-		local il = Instance.new("UIListLayout")
-		il.FillDirection = Enum.FillDirection.Horizontal
-		il.VerticalAlignment = Enum.VerticalAlignment.Center
-		il.Padding = UDim.new(0, 5)
-		il.Parent = item
-
-		local dot = Instance.new("Frame")
-		dot.Size = UDim2.fromOffset(8, 8)
-		dot.BackgroundColor3 = cInfo.borderColor
-		dot.BorderSizePixel = 0
-		dot.ZIndex = 47
-		dot.Parent = item
-		createCorner(dot, 99)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.AutomaticSize = Enum.AutomaticSize.X
-		lbl.Size = UDim2.fromOffset(0, 16)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = UiKit.Font
-		lbl.TextSize = 12
-		lbl.TextColor3 = Color3.fromRGB(218, 230, 244)
-		lbl.Text = cInfo.shortName
-		lbl.ZIndex = 47
-		lbl.Parent = item
-	end
-
-	-- Dica discreta no topo-esquerda ao lado da bússola
-	local hintPill = Instance.new("TextLabel")
-	hintPill.Position = UDim2.fromOffset(58, 17)
-	hintPill.AutomaticSize = Enum.AutomaticSize.X
-	hintPill.Size = UDim2.fromOffset(0, 26)
-	hintPill.BackgroundColor3 = UiKit.Colors.Dark
-	hintPill.BackgroundTransparency = 0.16
-	hintPill.Font = UiKit.Font
-	hintPill.TextSize = 12
-	hintPill.TextColor3 = UiKit.Colors.Soft
-	hintPill.Text = "Clique: escolher  •  Duplo clique: ir ou marcar no GPS  •  Scroll: zoom"
-	hintPill.ZIndex = 46
-	hintPill.Parent = mapViewport
-	createCorner(hintPill, 8)
-	createStroke(hintPill, UiKit.Colors.Outline, 1, 0.4)
-	createPadding(hintPill, 10, 10, 0, 0)
-
-	-- Escala cartográfica com hastes laterais
-	local scaleBox = Instance.new("Frame")
-	scaleBox.AnchorPoint = Vector2.new(1, 0.5)
-	scaleBox.Position = UDim2.new(1, 0, 0.5, 0)
-	scaleBox.Size = UDim2.fromOffset(96, 26)
-	scaleBox.BackgroundColor3 = UiKit.Colors.Dark
-	scaleBox.BackgroundTransparency = 0.1
-	scaleBox.ZIndex = 46
-	scaleBox.Parent = bottomBar
-	createCorner(scaleBox, 8)
-	createStroke(scaleBox, UiKit.Colors.Outline, 1, 0.3)
-
-	local scaleBar = Instance.new("Frame")
-	scaleBar.AnchorPoint = Vector2.new(0.5, 1)
-	scaleBar.Position = UDim2.new(0.5, 0, 1, -5)
-	scaleBar.Size = UDim2.fromOffset(64, 2)
-	scaleBar.BackgroundColor3 = Color3.fromRGB(224, 236, 250)
-	scaleBar.BorderSizePixel = 0
-	scaleBar.ZIndex = 47
-	scaleBar.Parent = scaleBox
-
-	local tickL = Instance.new("Frame")
-	tickL.AnchorPoint = Vector2.new(0, 1)
-	tickL.Position = UDim2.fromScale(0, 1)
-	tickL.Size = UDim2.fromOffset(2, 5)
-	tickL.BackgroundColor3 = Color3.fromRGB(224, 236, 250)
-	tickL.BorderSizePixel = 0
-	tickL.ZIndex = 47
-	tickL.Parent = scaleBar
-
-	local tickR = Instance.new("Frame")
-	tickR.AnchorPoint = Vector2.new(1, 1)
-	tickR.Position = UDim2.fromScale(1, 1)
-	tickR.Size = UDim2.fromOffset(2, 5)
-	tickR.BackgroundColor3 = Color3.fromRGB(224, 236, 250)
-	tickR.BorderSizePixel = 0
-	tickR.ZIndex = 47
-	tickR.Parent = scaleBar
-
-	local scaleLbl = Instance.new("TextLabel")
-	scaleLbl.Size = UDim2.new(1, 0, 0, 15)
-	scaleLbl.Position = UDim2.fromOffset(0, 2)
-	scaleLbl.BackgroundTransparency = 1
-	scaleLbl.Font = UiKit.Font
-	scaleLbl.TextSize = 12
-	scaleLbl.TextColor3 = Color3.fromRGB(224, 236, 250)
-	scaleLbl.Text = "5 km"
-	scaleLbl.ZIndex = 47
-	scaleLbl.Parent = scaleBox
 
 	-- Painel Lateral Direito (Busca + Lista categorizada + Card de Destino)
 	local sidePanel = Instance.new("Frame")
@@ -872,39 +682,6 @@ function CityMapModal.Init(
 	end)
 
 	-- Cabeçalho da lista de locais
-	local listHeader = Instance.new("Frame")
-	listHeader.Position = UDim2.fromOffset(14, 56)
-	listHeader.Size = UDim2.new(1, -28, 0, 18)
-	listHeader.BackgroundTransparency = 1
-	listHeader.ZIndex = 34
-	listHeader.Parent = sidePanel
-
-	local listCountLbl = Instance.new("TextLabel")
-	listCountLbl.Size = UDim2.new(1, -48, 1, 0)
-	listCountLbl.BackgroundTransparency = 1
-	listCountLbl.Font = UiKit.Font
-	listCountLbl.TextSize = 12
-	listCountLbl.TextXAlignment = Enum.TextXAlignment.Left
-	listCountLbl.TextColor3 = UiKit.Colors.Soft
-	listCountLbl.Text = "DESTAQUES DA REGIÃO"
-	listCountLbl.ZIndex = 34
-	listHeader.Parent = sidePanel
-	listCountLbl.Parent = listHeader
-
-	local countPill = Instance.new("TextLabel")
-	countPill.AnchorPoint = Vector2.new(1, 0.5)
-	countPill.Position = UDim2.new(1, 0, 0.5, 0)
-	countPill.AutomaticSize = Enum.AutomaticSize.X
-	countPill.Size = UDim2.fromOffset(0, 16)
-	countPill.BackgroundColor3 = UiKit.Colors.Well
-	countPill.Font = UiKit.Font
-	countPill.TextSize = 12
-	countPill.TextColor3 = Color3.fromRGB(184, 208, 236)
-	countPill.Text = "28"
-	countPill.ZIndex = 34
-	countPill.Parent = listHeader
-	createCorner(countPill, 99)
-	createPadding(countPill, 7, 7, 0, 0)
 
 	local resultsList = Instance.new("ScrollingFrame")
 	resultsList.Name = "ResultsList"
@@ -1018,13 +795,7 @@ function CityMapModal.Init(
 		local compact = size.Y < 480 or size.X < 800
 		titleBadge.Visible = not compact
 		titleLbl.Visible = not compact
-		subtitleHeaderLbl.Visible = not compact
-		compass.Visible = not compact
-		legendPill.Visible = not compact
-		listHeader.Visible = not compact
 		selMetaLbl.Visible = not compact
-		hintPill.Visible = not compact and not UserInputService.TouchEnabled and size.X >= 1000
-		keyHintLbl.Visible = not compact and UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled and size.X >= 900
 
 		-- Telas grandes: a janela, a lista e os botões crescem; o mapa em si só ganha área
 		local s = if compact then 1 else UiKit.ScaleFor(size)
@@ -1034,10 +805,6 @@ function CityMapModal.Init(
 		UiKit.Zoom(header, s, UDim2.new(1, -28 / s, 0, 46))
 		UiKit.Zoom(sidePanel, s, UDim2.new(0.35, -4, 1, 0))
 		UiKit.Zoom(controlsDock, s, UDim2.fromOffset(42, 0))
-		UiKit.Zoom(bottomBar, s, UDim2.new(1, -24 / s, 0, 28))
-		UiKit.Zoom(compass, s, UDim2.fromOffset(38, 38))
-		UiKit.Zoom(hintPill, s, UDim2.fromOffset(0, 26))
-		hintPill.Position = UDim2.fromOffset(20 + 38 * s, 12 + 6 * s)
 		filterTrack.Position = UDim2.fromOffset(if compact then 0 else 262, 6)
 		body.Position = UDim2.fromOffset(14, (if compact then 48 else 62) * s)
 		body.Size = UDim2.new(1, -28, 1, if compact then -56 else -62 * s - 14)
@@ -1051,8 +818,8 @@ function CityMapModal.Init(
 		teleportBtn.Position = UDim2.new(0, 12, 1, if compact then -8 else -10)
 		teleportBtn.Size = UDim2.new(1, -24, 0, if compact then 32 else 38)
 		selTitleLbl.Position = UDim2.fromOffset(12, if compact then 28 else 31)
-		resultsList.Position = UDim2.fromOffset(if compact then 8 else 12, if compact then 44 else 78)
-		resultsList.Size = UDim2.new(1, if compact then -16 else -24, 1, if compact then -150 else -216)
+		resultsList.Position = UDim2.fromOffset(if compact then 8 else 12, if compact then 44 else 58)
+		resultsList.Size = UDim2.new(1, if compact then -16 else -24, 1, if compact then -150 else -196)
 	end
 	backdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitLayout)
 	fitLayout()
@@ -1224,7 +991,6 @@ function CityMapModal.Init(
 
 		mapWorldCanvas.Size = UDim2.fromOffset(math.round(side), math.round(side))
 		mapWorldCanvas.Position = UDim2.fromOffset(math.round(left), math.round(top))
-		zoomReadout.Text = string.format("%.1f×", zoom)
 		hoverTooltip.Visible = false
 
 		local showVec = (not basemapReady) or (zoom >= VECTOR_ROAD_ZOOM)
@@ -1238,25 +1004,6 @@ function CityMapModal.Init(
 
 		updateOverlayDeclutter(left, top, side)
 
-		-- Atualiza escala cartográfica
-		local metersPerPx = world.spanM / side
-		local niceSteps = { 50, 100, 200, 500, 1000, 2000, 5000, 10000 }
-		local chosenM = 5000
-		local chosenPx = 68
-		for _, m in ipairs(niceSteps) do
-			local px = m / metersPerPx
-			if px >= 44 and px <= 112 then
-				chosenM = m
-				chosenPx = math.round(px)
-				break
-			elseif px < 44 then
-				chosenM = m
-				chosenPx = math.max(32, math.round(px))
-			end
-		end
-		scaleBox.Size = UDim2.fromOffset(math.max(68, chosenPx + 22), 26)
-		scaleBar.Size = UDim2.fromOffset(chosenPx, 2)
-		scaleLbl.Text = if chosenM >= 1000 then (tostring(chosenM / 1000) .. " km") else (tostring(chosenM) .. " m")
 	end
 
 	local function onBasemapAssetReady()
@@ -1331,7 +1078,7 @@ function CityMapModal.Init(
 		local px, pz = getPlayerMeters()
 		if px and pz then
 			local d = math.sqrt((selectedTarget.x - px) ^ 2 + (selectedTarget.z - pz) ^ 2)
-			selDistLbl.Text = formatDistance(d) .. " daqui"
+			selDistLbl.Text = formatDistance(d)
 		else
 			selDistLbl.Text = ""
 		end
@@ -1477,19 +1224,16 @@ function CityMapModal.Init(
 		local q = normalizeQuery(rawText)
 		local maxShown = 65
 		local shown = 0
-		local totalMatched = 0
 		local px, pz = getPlayerMeters()
 
 		for idx, entry in ipairs(searchEntries) do
 			local cityMatch = (activeCityFilter == "all")
 				or (activeCityFilter == "found" and entry.stationId ~= nil and isUnlocked(entry.stationId))
-				or (activeCityFilter == "campus" and (entry.targetKey ~= nil or string.find(entry.search, "campus", 1, true) ~= nil))
 				or (entry.city == activeCityFilter)
 
 			if cityMatch then
 				local textMatch = if q == "" then entry.featured else (string.find(entry.search, q, 1, true) ~= nil)
 				if textMatch then
-					totalMatched += 1
 					if shown < maxShown then
 						shown += 1
 
@@ -1646,15 +1390,6 @@ function CityMapModal.Init(
 				end
 			end
 		end
-
-		countPill.Text = tostring(totalMatched)
-		if q == "" then
-			listCountLbl.Text = if activeCityFilter == "found" then "PONTOS DESCOBERTOS" else "DESTAQUES DA REGIÃO"
-		elseif totalMatched > maxShown then
-			listCountLbl.Text = string.format("MOSTRANDO %d DE %d", shown, totalMatched)
-		else
-			listCountLbl.Text = "RESULTADOS DA BUSCA"
-		end
 	end
 
 	-- Filtros regionais no cabeçalho com indicador colorido
@@ -1662,7 +1397,6 @@ function CityMapModal.Init(
 	local filterSpecs: { FilterSpec } = {
 		{ id = "all", label = "Todas", color = UiKit.Colors.Outline, showDot = false },
 		{ id = "found", label = "Teleporte", color = UiKit.Colors.Special, showDot = true },
-		{ id = "campus", label = "IFSul", color = Config.Colors.IFSulGreen, showDot = true },
 		{ id = "sapucaia", label = "Sapucaia", color = getCityColor("sapucaia"), showDot = true },
 		{ id = "sao_leopoldo", label = "São Leopoldo", color = getCityColor("sao_leopoldo"), showDot = true },
 		{ id = "portao", label = "Portão", color = getCityColor("portao"), showDot = true },
@@ -1688,8 +1422,6 @@ function CityMapModal.Init(
 
 		if filterId == "all" or filterId == "found" then
 			focusBoxMeters(world.minXM, world.minZM, world.maxXM, world.maxZM, 3.0)
-		elseif filterId == "campus" then
-			focusPointMeters(CityMapData.Campus.centerM.x, CityMapData.Campus.centerM.z, 12.0)
 		else
 			local cInfo = cityById[filterId]
 			if cInfo then
@@ -1720,7 +1452,7 @@ function CityMapModal.Init(
 		if spec.showDot then
 			local dot = Instance.new("Frame")
 			dot.Size = UDim2.fromOffset(7, 7)
-			dot.BackgroundColor3 = if spec.id == "campus" then Color3.fromRGB(122, 250, 152) elseif spec.id == "found" then spec.color else getCityBorderColor(spec.id)
+			dot.BackgroundColor3 = if spec.id == "found" then spec.color else getCityBorderColor(spec.id)
 			dot.BorderSizePixel = 0
 			dot.ZIndex = 36
 			dot.Parent = fb
@@ -1854,23 +1586,6 @@ function CityMapModal.Init(
 			halo.Transparency = 0.04
 			halo.Parent = mainTxt
 
-			local subTxt = Instance.new("TextLabel")
-			subTxt.Position = UDim2.fromOffset(0, 16)
-			subTxt.Size = UDim2.new(1, 0, 0, 12)
-			subTxt.BackgroundTransparency = 1
-			subTxt.Font = UiKit.Font
-			subTxt.TextSize = 9
-			subTxt.TextColor3 = Color3.fromRGB(178, 198, 220)
-			subTxt.TextTransparency = 0.18
-			subTxt.Text = string.format("%.0f km²", cInfo.areaKm2)
-			subTxt.ZIndex = 43
-			subTxt.Parent = wrap
-
-			local subHalo = Instance.new("UIStroke")
-			subHalo.Color = Color3.fromRGB(7, 11, 18)
-			subHalo.Thickness = 2.0
-			subHalo.Transparency = 0.08
-			subHalo.Parent = subTxt
 
 			table.insert(cityLabelAnchors, {
 				u = lu,

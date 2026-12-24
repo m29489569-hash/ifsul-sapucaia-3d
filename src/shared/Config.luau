@@ -28,7 +28,6 @@ Config.Colors = {
 -- Movimentação e segurança
 Config.WalkSpeed = 16
 Config.SprintSpeed = 28
-Config.TeleportCooldown = 1.0
 
 -- Assets de UI
 Config.CoinIconAssetId = "rbxassetid://135668915528258"
@@ -38,7 +37,7 @@ Config.AdminUserIds = {
 	5150379521,
 }
 
--- Iluminação Dia / Noite (PBR + pós-processamento)
+-- Iluminação (PBR + pós-processamento)
 Config.Lighting = {
 	Day = {
 		ClockTime = 14,
@@ -67,35 +66,6 @@ Config.Lighting = {
 		SunRays = {
 			Intensity = 0.08,
 			Spread = 0.75,
-		},
-	},
-	Night = {
-		ClockTime = 21.5,
-		Brightness = 0.65,
-		Ambient = Color3.fromRGB(24, 30, 44),
-		OutdoorAmbient = Color3.fromRGB(38, 48, 70),
-		EnvironmentDiffuseScale = 0.45,
-		EnvironmentSpecularScale = 0.6,
-		ShadowSoftness = 0.35,
-		ColorShift_Top = Color3.fromRGB(140, 165, 210),
-		AtmosphereDensity = 0.36,
-		AtmosphereColor = Color3.fromRGB(28, 38, 58),
-		AtmosphereDecay = Color3.fromRGB(18, 24, 40),
-		AtmosphereHaze = 2.4,
-		ColorCorrection = {
-			Brightness = -0.02,
-			Contrast = 0.1,
-			Saturation = -0.05,
-			TintColor = Color3.fromRGB(228, 238, 255),
-		},
-		Bloom = {
-			Intensity = 0.45,
-			Size = 28,
-			Threshold = 1.1,
-		},
-		SunRays = {
-			Intensity = 0.02,
-			Spread = 0.6,
 		},
 	},
 }

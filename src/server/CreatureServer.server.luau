@@ -185,7 +185,8 @@ local function rewardCatch(c: Creature, fight: Fight)
 		isRecord = isRecord,
 		record = record,
 	})
-	if CreatureCatalog.RarityRank[sp.rarity] >= 3 or (m and m.value >= 4) then
+	-- O servidor inteiro só fica sabendo do que é excepcional
+	if CreatureCatalog.RarityRank[sp.rarity] >= 5 or (m and m.value >= 7) then
 		announceRE:FireAllClients(player.DisplayName, sp.id, kg, c.mutation)
 	end
 

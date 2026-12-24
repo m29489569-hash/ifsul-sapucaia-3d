@@ -159,6 +159,12 @@ local function updateTag(entry: Entry, player: Player)
 	label.TextColor3 = CreatureCatalog.RarityColors[best.species.rarity]
 	-- Quanto mais rara a captura, de mais longe ela é vista
 	tag.MaxDistance = RobberyRules.VISIBLE_RADIUS[CreatureCatalog.RarityRank[best.species.rarity]]
+	-- Quem roubou de você fica marcado de qualquer distância, para dar o troco
+	if player:GetAttribute("WantedBy") == Players.LocalPlayer.UserId and player:GetAttribute("SafeZone") == nil then
+		label.Text = "LADRÃO!\n" .. name
+		label.TextColor3 = UiKit.Colors.Bad
+		tag.MaxDistance = math.huge
+	end
 end
 
 local function updateRope(entry: Entry, player: Player)

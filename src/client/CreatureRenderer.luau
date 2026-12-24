@@ -86,7 +86,7 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 	gui.Name = "NameTag"
 	gui.Size = UDim2.fromOffset(190, 40)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, rig.height - 1 + rig.hover, 0)
-	gui.MaxDistance = if s.legend then 1200 else 170
+	gui.MaxDistance = if s.legend then 1200 else 240 -- sem radar, é o nome que chama a atenção
 	gui.AlwaysOnTop = s.legend
 	gui.LightInfluence = 0
 	gui.Adornee = rig.parts[1]

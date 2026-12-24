@@ -17,6 +17,7 @@ local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
+local TutorialSteps = require(IFSulFolder:WaitForChild("TutorialSteps"))
 local AlbumModal = require(script.Parent:WaitForChild("AlbumModal"))
 local GoalsModal = require(script.Parent:WaitForChild("GoalsModal"))
 local Haptics = require(script.Parent:WaitForChild("Haptics"))
@@ -43,6 +44,8 @@ local albumRF = remotes:WaitForChild("AlbumGet") :: RemoteFunction
 
 local FLAT = Vector3.new(1, 0, 1)
 local RADAR_RADIUS = 900
+local RADAR_RANK = 4 -- Épico ou Lendário
+local RADAR_MUTATION = 7 -- Raio ou Arco-íris (valor da mutação)
 local CAMERA_SIDE_ANGLE = math.rad(13)
 local AIM_COS = math.cos(math.rad(38))
 
@@ -64,8 +67,6 @@ local pulling = false
 local duel: Duel? = nil
 local targetId: number? = nil
 local targetPlayer: Player? = nil
-local totalCatches = 0
-local albumReady = false
 
 CreatureRenderer.Start()
 
@@ -134,27 +135,30 @@ local albumButton = UiKit.MenuButton(menu, "AlbumButton", "Álbum", UiKit.Colors
 UiKit.KeyHint(albumButton, Enum.KeyCode.C, Enum.KeyCode.DPadUp)
 albumButton.Activated:Connect(album.Toggle)
 
-local goals = GoalsModal.Init(mainHud)
 local ranking = RankModal.Init(mainHud)
+local goals = GoalsModal.Init(mainHud, ranking.Toggle)
 local goalsButton = UiKit.MenuButton(menu, "GoalsButton", "Metas", UiKit.Colors.Orange, UiKit.Icons.Goals, 4)
 UiKit.KeyHint(goalsButton, Enum.KeyCode.J, Enum.KeyCode.DPadDown)
 goalsButton.Activated:Connect(goals.Toggle)
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed then
+		return
+	end
+	-- O ranking abre também de dentro da janela Metas, onde fica o botão dele
+	if input.KeyCode == Enum.KeyCode.L or input.KeyCode == Enum.KeyCode.ButtonX then
+		ranking.Toggle()
+		return
+	end
 	-- Com uma janela aberta no controle (SelectedObject), o direcional navega dentro dela
-	if gameProcessed or GuiService.SelectedObject then
+	if GuiService.SelectedObject then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.DPadUp then
 		album.Toggle()
 	elseif input.KeyCode == Enum.KeyCode.J or input.KeyCode == Enum.KeyCode.DPadDown then
 		goals.Toggle()
-	elseif input.KeyCode == Enum.KeyCode.L or input.KeyCode == Enum.KeyCode.ButtonX then
-		ranking.Toggle()
 	end
 end)
-local rankButton = UiKit.MenuButton(menu, "RankButton", "Ranking", UiKit.Colors.Gold, UiKit.Icons.Trophy, 5)
-UiKit.KeyHint(rankButton, Enum.KeyCode.L, Enum.KeyCode.ButtonX)
-rankButton.Activated:Connect(ranking.Toggle)
 -- Bolinha com a quantidade de prêmios esperando
 local badge = Instance.new("Frame")
 badge.Name = "Badge"
@@ -180,11 +184,7 @@ task.spawn(function()
 	end)
 	if ok and typeof(catches) == "table" then
 		album.SetAll(catches)
-		for _, record in pairs(catches) do
-			totalCatches += record.count
-		end
 	end
-	albumReady = true
 end)
 
 -- ===================== Mira =====================
@@ -377,7 +377,6 @@ resultRE.OnClientEvent:Connect(function(kind: string, data: any)
 		finishFight()
 	end
 	if kind == "caught" then
-		totalCatches += 1
 		album.Update(data.species, data.record)
 		catchSound:Play()
 		Haptics.Play("good")
@@ -544,6 +543,15 @@ end
 
 local lastCreatureSeen = os.clock()
 
+-- No tutorial o radar guia até a primeira captura (e até outra, se ela for perdida antes de guardar)
+local function needsGuide(): boolean
+	local index = player:GetAttribute("Tutorial")
+	local step = if typeof(index) == "number" then TutorialSteps.List[index] else nil
+	return step ~= nil
+		and (step.id == "run" or step.id == "catch" or (step.id == "bank" and player:GetAttribute("Cargo") == nil))
+end
+
+-- Fora dele, só aponta criaturas muito raras
 local function updateRadar(root: BasePart)
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -552,15 +560,18 @@ local function updateRadar(root: BasePart)
 	local bestScore = math.huge
 	local position: Vector3? = nil
 	local title, rarity, detail = "", "Comum", ""
+	local guided = needsGuide()
 	for _, s in pairs(CreatureRenderer.All()) do
 		if s.mode ~= "fight" and not s.legend then -- a lenda tem painel próprio
 			local distance = ((s.current - root.Position) * FLAT).Magnitude
 			if distance < RADAR_RADIUS then
-				-- Raridade alta compensa a distância
-				-- Mutação vale por duas raridades a mais
+				lastCreatureSeen = os.clock()
 				local m = Mutations.Get(s.mutation)
-				local score = distance / (CreatureCatalog.RarityRank[s.species.rarity] + (if m then 2 else 0)) ^ 1.6
-				if score < bestScore then
+				local rank = CreatureCatalog.RarityRank[s.species.rarity]
+				local veryRare = rank >= RADAR_RANK or (m ~= nil and m.value >= RADAR_MUTATION)
+				-- Raridade alta compensa a distância; mutação vale por duas raridades a mais
+				local score = distance / (rank + (if m then 2 else 0)) ^ 1.6
+				if (veryRare or guided) and score < bestScore then
 					bestScore = score
 					position = s.current
 					title, rarity = s.species.name, s.species.rarity
@@ -569,32 +580,10 @@ local function updateRadar(root: BasePart)
 			end
 		end
 	end
-	if canRob() then
-		for _, other in ipairs(Players:GetPlayers()) do
-			local otherRoot = if other ~= player and CargoRenderer.IsRobbable(other) then rootOf(other) else nil
-			local best = CargoRenderer.Best(other)
-			if otherRoot and best then
-				local rank = CreatureCatalog.RarityRank[best.species.rarity]
-				local distance = ((otherRoot.Position - root.Position) * FLAT).Magnitude
-				-- Quem roubou de você aparece sempre, para dar o troco
-				local isThief = other:GetAttribute("WantedBy") == player.UserId
-				if isThief or distance < RobberyRules.VISIBLE_RADIUS[rank] then
-					local score = if isThief then -1 else distance / (rank + 1) ^ 1.6
-					if score < bestScore then
-						bestScore = score
-						position = otherRoot.Position
-						title = (if isThief then "Ladrão: " else "Roube: ") .. other.DisplayName
-						rarity, detail = best.species.rarity, best.name
-					end
-				end
-			end
-		end
-	end
 	if not position then
 		LassoHud.SetRadar(nil)
 		return
 	end
-	lastCreatureSeen = os.clock()
 	local offset = (position - root.Position) * FLAT
 	local localOffset = camera.CFrame:VectorToObjectSpace(offset)
 	LassoHud.SetRadar(
@@ -606,23 +595,8 @@ local function updateRadar(root: BasePart)
 end
 
 local function updateHint()
-	if os.clock() - lastCreatureSeen > 8 then
-		LassoHud.SetHint("Nenhuma criatura por aqui. Volte para uma rua!")
-	elseif not albumReady or totalCatches > 2 or player:GetAttribute("Tutorial") ~= nil then
-		LassoHud.SetHint("")
-	elseif chargeStart then
-		LassoHud.SetHint("")
-	elseif player:GetAttribute("Cargo") ~= nil and player:GetAttribute("SafeZone") == nil then
-		LassoHud.SetHint("Siga o rastro verde e guarde a captura!")
-	elseif targetId then
-		LassoHud.SetHint(
-			if UserInputService.PreferredInput == Enum.PreferredInput.Touch
-				then "Segure LAÇAR e solte no verde"
-				else "Segure o clique e solte no verde"
-		)
-	else
-		LassoHud.SetHint("Siga a seta. Quanto mais você corre, mais rápido fica!")
-	end
+	-- Fora do tutorial, só aparece quando não há nada para fazer por perto
+	LassoHud.SetHint(if os.clock() - lastCreatureSeen > 8 then "Nenhuma criatura por aqui. Volte para uma rua!" else "")
 end
 
 -- Gira a câmera suavemente para manter a criatura à frente durante a disputa

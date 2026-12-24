@@ -758,13 +758,8 @@ local function refreshPeds()
 end
 
 local function refreshEnvironment()
-	local nightAttr = Lighting:GetAttribute("IFSulIsNight")
 	clockHour = Lighting.ClockTime
-	if type(nightAttr) == "boolean" then
-		isNight = nightAttr
-	else
-		isNight = clockHour < 5.5 or clockHour > 18.5
-	end
+	isNight = clockHour < 5.5 or clockHour > 18.5
 end
 
 local lastLightAssign = 0
@@ -993,7 +988,6 @@ task.spawn(function()
 	poolReady = true
 
 	refreshEnvironment()
-	Lighting:GetAttributeChangedSignal("IFSulIsNight"):Connect(refreshEnvironment)
 	Lighting:GetPropertyChangedSignal("ClockTime"):Connect(refreshEnvironment)
 
 	task.spawn(function()
