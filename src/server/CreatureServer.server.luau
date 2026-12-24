@@ -1,12 +1,10 @@
 --!strict
--- Criaturas e disputa do laço, com o servidor como autoridade.
--- As criaturas não são Instances no servidor: cada uma é um estado (parada, fugindo ou laçada) com rota
--- e horário de início, e todos os clientes calculam a mesma posição a partir de GetServerTimeNow().
+-- Criaturas comuns: aparição, arremesso, disputa e captura, com o servidor como autoridade.
+-- O estado de cada criatura fica em CreatureField; a lenda do evento fica em LegendServer.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
@@ -15,9 +13,14 @@ local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
+local Cargo = require(script.Parent:WaitForChild("Cargo"))
+local CreatureField = require(script.Parent:WaitForChild("CreatureField"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
 local RoadRoute = require(script.Parent:WaitForChild("RoadRoute"))
+
+type Creature = CreatureField.Creature
+type Fight = CreatureField.Fight
 
 local CITY_PREFIX = "sapucaia:" -- a primeira etapa acontece só em Sapucaia do Sul
 local CAMPUS_PREFIX = "campus:"
@@ -32,33 +35,6 @@ local CAST_COOLDOWN = 0.7
 local MAX_FAILS = 2
 local FLAT = Vector3.new(1, 0, 1)
 
-type Fight = {
-	player: Player,
-	params: LassoMath.Params,
-	state: LassoMath.State,
-	pulling: boolean,
-	perfect: boolean,
-	rope: number,
-	farSeconds: number,
-	lastBump: number,
-	lastSync: number,
-}
-type Creature = {
-	id: number,
-	species: CreatureCatalog.Species,
-	mode: string, -- "idle" | "run" | "fight"
-	position: Vector3,
-	path: RoutePath.Path?,
-	startAt: number,
-	offset: number, -- distância já percorrida na rota no instante startAt
-	speed: number,
-	bornAt: number,
-	fails: number,
-	mass: number, -- 0..1 dentro da faixa da espécie
-	fight: Fight?,
-}
-
-local syncRE = Remotes.Event("CreatureSync")
 local castRE = Remotes.Event("LassoCast")
 local pullRE = Remotes.Event("LassoPull")
 local bumpRE = Remotes.Event("LassoBump")
@@ -68,71 +44,21 @@ local announceRE = Remotes.Event("CatchAnnounce")
 local albumRF = Remotes.Function("AlbumGet")
 
 local rng = Random.new()
-local creatures: { [number]: Creature } = {}
+local creatures = CreatureField.All
 local fightByPlayer: { [Player]: Creature } = {}
 local lastCast: { [Player]: number } = {}
-local nextId = 0
 
-local function serverNow(): number
-	return Workspace:GetServerTimeNow()
-end
-
-local function rootOf(player: Player): BasePart?
-	local character = player.Character
-	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
-		return root
-	end
-	return nil
-end
-
-local function traveled(c: Creature, now: number): number
-	return c.offset + math.max(0, now - c.startAt) * c.speed
-end
-
-local function positionAt(c: Creature, now: number): Vector3
-	if c.path and c.mode ~= "idle" then
-		return (RoutePath.Sample(c.path, traveled(c, now)))
-	end
-	return c.position
-end
-
-local function describe(c: Creature)
-	local fight = c.fight
-	return {
-		id = c.id,
-		species = c.species.id,
-		mode = c.mode,
-		position = c.position,
-		points = if c.path and c.mode ~= "idle" then c.path.points else nil,
-		startAt = c.startAt,
-		offset = c.offset,
-		speed = c.speed,
-		userId = if fight then fight.player.UserId else nil,
-		rope = if fight then fight.rope else nil,
-	}
-end
-
-local function broadcast(c: Creature)
-	syncRE:FireAllClients("set", { describe(c) })
-end
-
-local function remove(c: Creature)
-	creatures[c.id] = nil
-	syncRE:FireAllClients("remove", { c.id })
-end
-
-local function setIdle(c: Creature, position: Vector3)
-	c.mode = "idle"
-	c.position = position
-	c.path = nil
-	c.fight = nil
-end
+local serverNow = CreatureField.Now
+local rootOf = CreatureField.RootOf
+local traveled = CreatureField.Traveled
+local positionAt = CreatureField.PositionAt
+local broadcast = CreatureField.Broadcast
+local remove = CreatureField.Remove
+local setIdle = CreatureField.SetIdle
 
 -- ===================== Aparição =====================
 
-local function trySpawnNear(center: Vector3, radius: number, now: number): Creature?
+local function trySpawnNear(center: Vector3, radius: number): Creature?
 	local spot, active = RoadRoute.RandomSidewalkSpot(center, radius, rng, function(edge)
 		local uid = edge.tileUid
 		return string.sub(uid, 1, #CITY_PREFIX) == CITY_PREFIX or string.sub(uid, 1, #CAMPUS_PREFIX) == CAMPUS_PREFIX
@@ -149,22 +75,7 @@ local function trySpawnNear(center: Vector3, radius: number, now: number): Creat
 	local rclass = active.edge.rclass
 	local isAvenue = rclass >= RoadGraph.ROAD_CLASS_IDS.motorway and rclass <= RoadGraph.ROAD_CLASS_IDS.secondary
 	local species = CreatureCatalog.Roll(rng, active.edge.isCampusAnchor == true, isAvenue)
-	nextId += 1
-	local c: Creature = {
-		id = nextId,
-		species = species,
-		mode = "idle",
-		position = spot,
-		path = nil,
-		startAt = now,
-		offset = 0,
-		speed = species.flee,
-		bornAt = now,
-		fails = 0,
-		mass = rng:NextNumber() ^ 2,
-		fight = nil,
-	}
-	creatures[c.id] = c
+	local c = CreatureField.New(species, spot, rng:NextNumber() ^ 2)
 	broadcast(c)
 	return c
 end
@@ -192,7 +103,7 @@ local function populate(player: Player)
 		end
 		-- Sempre deve haver algo por perto para quem ainda é lento
 		local wantNear = near < 2
-		if trySpawnNear(root.Position, if wantNear then NEAR_RADIUS else SPAWN_RADIUS, now) then
+		if trySpawnNear(root.Position, if wantNear then NEAR_RADIUS else SPAWN_RADIUS) then
 			spawned += 1
 			if wantNear then
 				near += 1
@@ -211,7 +122,7 @@ local function cleanup()
 		end
 	end
 	for _, c in pairs(creatures) do
-		if c.mode ~= "fight" then
+		if c.mode ~= "fight" and not c.onHook then
 			local position = positionAt(c, now)
 			local nearest = math.huge
 			for _, p in ipairs(positions) do
@@ -225,17 +136,6 @@ local function cleanup()
 end
 
 -- ===================== Disputa =====================
-
-local function flee(c: Creature, points: { Vector3 }, now: number)
-	c.path = RoutePath.New(points)
-	c.position = points[1]
-	c.mode = "run"
-	c.startAt = now
-	c.offset = 0
-	c.speed = c.species.flee
-	c.fight = nil
-	broadcast(c)
-end
 
 local function endFight(c: Creature)
 	local fight = c.fight
@@ -263,7 +163,7 @@ local function rewardCatch(c: Creature, fight: Fight)
 		count = (if record then record.count else 0) + 1,
 		best = math.max(if record then record.best else 0, kg),
 	}
-	PlayerData.AddCoins(player, coins)
+	Cargo.Add(player, { species = sp.id, kg = kg, coins = coins, paid = false })
 	player:SetAttribute("SpeciesCount", PlayerData.CountSpecies(profile))
 
 	local stats = player:FindFirstChild("leaderstats")
@@ -306,7 +206,7 @@ local function failFight(c: Creature, fight: Fight, reason: string, now: number)
 		end
 	end
 	if #points >= 2 then
-		flee(c, points, now)
+		CreatureField.Run(c, points, now)
 	else
 		setIdle(c, points[1])
 		broadcast(c)
@@ -362,7 +262,7 @@ local function startFight(player: Player, c: Creature, playerPosition: Vector3, 
 	player:SetAttribute("Lassoing", true)
 	player:SetAttribute("TowSpeed", sp.flee)
 	broadcast(c)
-	resultRE:FireClient(player, "hooked", { id = c.id, params = params, perfect = perfect })
+	resultRE:FireClient(player, "hooked", { id = c.id, params = params, perfect = perfect, rope = rope })
 	return true
 end
 
@@ -381,8 +281,15 @@ castRE.OnServerEvent:Connect(function(player: Player, id: unknown, power: unknow
 	if not root or fightByPlayer[player] or not PlayerData.Get(player) then
 		return
 	end
+	if player:GetAttribute("Lassoing") == true then
+		return
+	end
 	if not c or c.mode == "fight" then
 		resultRE:FireClient(player, "gone", {})
+		return
+	end
+	if not c.onHook and Cargo.IsFull(player) then
+		resultRE:FireClient(player, "full", {})
 		return
 	end
 	local now = serverNow()
@@ -397,16 +304,21 @@ castRE.OnServerEvent:Connect(function(player: Player, id: unknown, power: unknow
 	local difference = math.clamp(power, 0, 1) - LassoMath.TargetPower(distance, lasso.range)
 	if math.abs(difference) > LassoMath.HIT_TOLERANCE + 0.06 then
 		resultRE:FireClient(player, if difference < 0 then "weak" else "strong", {})
-		if c.mode == "idle" then
+		if c.mode == "idle" and not c.onHook then
 			local away = at - root.Position
 			local route = RoadRoute.Build(at, away.X, away.Z, 110, rng)
 			if route then
-				flee(c, route, now)
+				CreatureField.Run(c, route, now)
 			end
 		end
 		return
 	end
-	startFight(player, c, root.Position, math.abs(difference) <= LassoMath.PERFECT_TOLERANCE + 0.02, now)
+	local perfect = math.abs(difference) <= LassoMath.PERFECT_TOLERANCE + 0.02
+	if c.onHook then
+		c.onHook(player, root, perfect)
+	else
+		startFight(player, c, root.Position, perfect, now)
+	end
 end)
 
 pullRE.OnServerEvent:Connect(function(player: Player, pulling: unknown)
@@ -470,25 +382,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 	for _, c in pairs(creatures) do
-		if c.mode == "run" and c.path and traveled(c, now) >= c.path.length then
+		if c.mode == "run" and not c.onHook and c.path and traveled(c, now) >= c.path.length then
 			setIdle(c, c.path.points[#c.path.points])
 			broadcast(c)
 		end
 	end
 end)
 
-local function sendAll(player: Player)
-	local list = {}
-	for _, c in pairs(creatures) do
-		table.insert(list, describe(c))
-	end
-	syncRE:FireClient(player, "set", list)
-end
-
-Players.PlayerAdded:Connect(sendAll)
-for _, player in ipairs(Players:GetPlayers()) do
-	sendAll(player)
-end
 Players.PlayerRemoving:Connect(function(player: Player)
 	local c = fightByPlayer[player]
 	if c and c.fight then

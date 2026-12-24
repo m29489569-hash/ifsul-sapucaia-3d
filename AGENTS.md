@@ -15,6 +15,7 @@ ifsul-sapucaia-3d/
 │   ├── campus.json                 # Polígonos georreferenciados (OSM), 16 blocos, quadras, 8 POIs
 │   ├── interiors.json              # 92 salas/ambientes, 10 setores, pátios e placas
 │   ├── shots.json                  # Câmeras padronizadas para regressão visual (metros)
+│   ├── stations.json              # Estações (zonas seguras): nome e lugar real de cada uma
 │   ├── campus_geometry.zst.b64     # Snapshot binário SoA+Zstd+Base64 (10.565 Parts, 112 Signs, 34 Lights)
 │   └── city/<cidade>/              # Tiles binários IFC2 (500 m, Zstd+Base64) e index.json da região
 ├── src/                            # Código-fonte Luau (strict)
@@ -24,6 +25,9 @@ ifsul-sapucaia-3d/
 │   │   ├── SpeedCurve.luau         # Metros de treino -> velocidade máxima (28 a 400 studs/s ≈ km/h)
 │   │   ├── CreatureCatalog.luau    # 10 criaturas: raridade, habitat, fuga, força, recompensa
 │   │   ├── LassoMath.luau          # Regras puras do arremesso e da disputa (servidor e cliente)
+│   │   ├── RobberyRules.luau       # Regras puras da carga, da perseguição e do roubo entre jogadores
+│   │   ├── SafeZones.luau          # Câmpus e círculos das estações: onde se guarda, viaja e ninguém rouba
+│   │   ├── StationData.luau        # GERADO por tools/city/place_stations.py (não editar à mão)
 │   │   ├── RoutePath.luau          # Polilinha com distância acumulada (rotas de fuga)
 │   │   ├── ShopCatalog.luau        # Loja de Laços (somente moedas do jogo)
 │   │   ├── CampusData.luau         # GERADO por tools/sync_campus_data.py (não editar à mão)
@@ -34,6 +38,11 @@ ifsul-sapucaia-3d/
 │   │   ├── PlayerData.luau         # Dono do progresso: carrega, salva (90 s, saída, fechamento) e expõe Coins
 │   │   ├── ProgressServer.server.luau # Mede a corrida, dá treino, leaderstats e rastro
 │   │   ├── CreatureServer.server.luau # Aparição, arremesso, disputa e recompensa (autoridade)
+│   │   ├── CreatureField.luau      # Registro das criaturas vivas (estado, posição e envio aos clientes)
+│   │   ├── LegendServer.server.luau # Evento da lenda: todos laçam juntos, quem mais ajuda leva nas costas
+│   │   ├── Cargo.luau              # Capturas nas costas: guardar, disputar e transferir
+│   │   ├── RobberyServer.server.luau # Cabo de guerra entre jogadores, perseguição, morte e saída
+│   │   ├── StationServer.server.luau # Abrigos, presença na zona segura, desbloqueio e viagem
 │   │   ├── RoadRoute.luau          # Rotas de fuga e pontos de calçada a partir do grafo viário
 │   │   ├── ShopServer.server.luau  # Compra e troca de laços
 │   │   ├── CollisionGroups.luau    # Jogadores atravessam uns aos outros e o mobiliário urbano
@@ -42,17 +51,21 @@ ifsul-sapucaia-3d/
 │   │   ├── CityYards.luau          # Muros, portões e grades na frente das casas
 │   │   ├── CampusNeighbors.server.luau # Aplica o mesmo kit às casas vizinhas do câmpus
 │   │   ├── CityTileCodec.luau      # Decodificador IFC2 por tile de 500 m em lotes sem travar o Studio
-│   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda e pouso seguro
+│   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda
 │   │   ├── CityLoader.server.luau  # Carrega/descarrega tiles por raio a partir de ServerStorage.IFSulCity
-│   │   └── CampusServer.server.luau# Dia/Noite e teleporte validado no servidor (câmpus e mapa das 3 cidades)
+│   │   └── CampusServer.server.luau# Dia/Noite e buscador de salas (só para quem já está no câmpus)
 │   └── client/                     # -> StarterPlayer.StarterPlayerScripts.IFSul
-│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca e teleporte [M])
+│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, viagem entre estações e GPS [M])
 │       ├── RunController.client.luau   # Corrida com embalo, reboque do laço, câmera e velocímetro
 │       ├── RunState.luau               # Estado compartilhado corrida <-> laço
 │       ├── LassoController.client.luau # Mira, arremesso, disputa, radar e álbum
 │       ├── LassoHud.luau               # Interface do laço
 │       ├── CreatureModels.luau         # Modelos e animação das criaturas (por código)
 │       ├── CreatureRenderer.luau       # Desenha criaturas e cordas a partir dos estados do servidor
+│       ├── CargoRenderer.luau          # Capturas nas costas, etiqueta e corda do roubo
+│       ├── Rope.luau                   # Corda visual entre a mão e um ponto
+│       ├── WorldHud.client.luau        # Painéis de zona segura, carga, GPS e lenda; avisos
+│       ├── Gps.luau                    # Destino marcado no mapa
 │       ├── AlbumModal.luau             # Álbum de criaturas
 │       └── CampusHUD.client.luau   # HUD institucional, Loja [B], Buscador [G], Mapa [M] e Dia/Noite [N]
 ├── tools/                          # Utilitários Python de manutenção
@@ -108,6 +121,10 @@ ifsul-sapucaia-3d/
 - **Criaturas não são Instances no servidor:** `CreatureServer` guarda estado + rota + horário, e cada cliente calcula a mesma posição com `Workspace:GetServerTimeNow()`. Não replique CFrames.
 - **Disputa:** o servidor roda `LassoMath.Step` e decide o resultado; o cliente só prevê. Mudou um número em `LassoMath` ou `CreatureCatalog`? Simule antes jogadores atentos e distraídos.
 - **Progresso:** altere dados do jogador só via `PlayerData`. Campos novos precisam de valor padrão em `ProfileStore.Sanitize`. No Studio sem "Enable Studio Access to API Services" a sessão fica `offline` e nada é gravado.
+- **Moedas só ao guardar:** a captura entra em `Cargo` e vira moedas quando `StationServer` vê o jogador em zona segura. Durante um roubo o item sai do perfil da vítima (`Cargo.Contest`) e volta por `Cargo.Settle`: nunca deixe a mesma captura em dois lugares.
+- **`Lassoing` é a trava única** de disputa (criatura, lenda ou roubo): bloqueia novo arremesso, loja, viagem e guardar.
+- **Estações:** edite `data/stations.json` e rode `python -m tools.city.place_stations`; rode também sempre que regerar uma cidade.
+- **Testar com 2 jogadores:** `StudioTestService:ExecuteMultiplayerTestAsync(2, args)` no Edit. As janelas abertas não respondem ao MCP, então o roteiro precisa estar em um Script temporário que termina com `EndTest`. `Workspace.LegendNow = true` (servidor, só no Studio) antecipa a lenda.
 - **Nunca insira ferramentas/modelos com scripts da Creator Store sem ler o código.** Todas as 12 armas antigas da loja continham malware (falsa janela "Studio Recovery" e `require` remoto no jogo publicado).
 
 ---

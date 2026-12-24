@@ -193,6 +193,11 @@ local blockedFor = 0
 local lateral = 0
 
 local function maxRunSpeed(): number
+	-- Na perseguição, quem carrega e quem caça correm em velocidades parecidas
+	local chase = player:GetAttribute("ChaseSpeed")
+	if typeof(chase) == "number" then
+		return chase
+	end
 	local v = player:GetAttribute("MaxSpeed")
 	return if typeof(v) == "number" then v else SpeedCurve.BASE
 end

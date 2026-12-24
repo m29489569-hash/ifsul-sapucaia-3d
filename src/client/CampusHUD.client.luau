@@ -22,7 +22,7 @@ local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CityMapModal = require(script.Parent:WaitForChild("CityMapModal"))
 local remotes = IFSulFolder:WaitForChild("Remotes")
 local teleportRemote = remotes:WaitForChild("TeleportToLocation") :: RemoteEvent
-local teleportCityRF = remotes:WaitForChild("TeleportToCityMap") :: RemoteFunction
+local travelRF = remotes:WaitForChild("StationTravel") :: RemoteFunction
 local shopGetStateRF = remotes:WaitForChild("ShopGetState") :: RemoteFunction
 local shopBuyRF = remotes:WaitForChild("ShopBuyOrEquip") :: RemoteFunction
 local posterObservedRE = remotes:WaitForChild("PosterObserved") :: RemoteEvent
@@ -1033,7 +1033,7 @@ end
 shopBtn.MouseButton1Click:Connect(function()
 	setShopVisible(not shopBackdrop.Visible)
 end)
-cityMapController = CityMapModal.Init(screenGui, teleportRemote, teleportCityRF, function()
+cityMapController = CityMapModal.Init(screenGui, travelRF, function()
 	shopBackdrop.Visible = false
 	modalBackdrop.Visible = false
 end)

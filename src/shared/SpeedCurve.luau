@@ -35,6 +35,10 @@ function SpeedCurve.ToKmh(speed: number): number
 	return speed * SpeedCurve.KMH_PER_STUD
 end
 
+function SpeedCurve.FromKmh(kmh: number): number
+	return kmh / SpeedCurve.KMH_PER_STUD
+end
+
 -- Marco atual, próximo marco (de 10 em 10 km/h) e progresso 0..1 entre eles
 function SpeedCurve.Milestone(points: number): (number, number, number)
 	local kmh = SpeedCurve.ToKmh(SpeedCurve.MaxSpeed(points))

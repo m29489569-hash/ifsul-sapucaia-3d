@@ -11,7 +11,7 @@ local Workspace = game:GetService("Workspace")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
-local CityManager = require(script.Parent:WaitForChild("CityManager"))
+local Cargo = require(script.Parent:WaitForChild("Cargo"))
 
 -- Cria pasta de RemoteEvents em ReplicatedStorage.IFSul.Remotes
 local remotes = IFSulFolder:FindFirstChild("Remotes") :: Folder?
@@ -32,19 +32,7 @@ local function ensureRemote(name: string): RemoteEvent
 	return re
 end
 
-local function ensureRemoteFunction(name: string): RemoteFunction
-	local existing = remotes:FindFirstChild(name)
-	if existing and existing:IsA("RemoteFunction") then
-		return existing
-	end
-	local rf = Instance.new("RemoteFunction")
-	rf.Name = name
-	rf.Parent = remotes
-	return rf
-end
-
 local teleportRemote = ensureRemote("TeleportToLocation")
-local teleportCityRemote = ensureRemoteFunction("TeleportToCityMap")
 
 -- Configura atmosfera, iluminação PBR, pós-processamento e nuvens iniciais (Dia/Noite é alternado localmente em cada cliente para evitar trollagem)
 local function setupInitialEnvironment()
@@ -174,6 +162,11 @@ teleportRemote.OnServerEvent:Connect(function(player: Player, targetKey: unknown
 	if player:GetAttribute("Lassoing") == true then
 		return
 	end
+	-- O buscador de salas só funciona para quem já está no câmpus: fora dele, a viagem é entre estações
+	if player:GetAttribute("SafeZone") ~= "ifsul" then
+		Cargo.Notify(player, "finder", {})
+		return
+	end
 	if typeof(targetKey) ~= "string" then
 		return
 	end
@@ -209,98 +202,5 @@ teleportRemote.OnServerEvent:Connect(function(player: Player, targetKey: unknown
 	hrp.AssemblyAngularVelocity = Vector3.zero
 	char:PivotTo(CFrame.new(dest))
 end)
-
-local function isFiniteNumber(v: unknown): boolean
-	return typeof(v) == "number" and v == v and math.abs(v) < math.huge
-end
-
-teleportCityRemote.OnServerInvoke = function(player: Player, payload: unknown)
-	if player:GetAttribute("Lassoing") == true then
-		return { ok = false, message = "Termine a disputa do laço antes de teleportar." }
-	end
-	if typeof(payload) ~= "table" then
-		return { ok = false, message = "Destino inválido." }
-	end
-
-	local data = payload :: { [string]: unknown }
-	local now = os.clock()
-	local prev = lastTeleport[player]
-	if prev and (now - prev) < Config.TeleportCooldown then
-		return { ok = false, message = "Aguarde um instante antes de teleportar novamente." }
-	end
-
-	local targetKey = data.targetKey
-	if typeof(targetKey) == "string" then
-		local dest = validTargets[targetKey]
-		if not dest then
-			return { ok = false, message = "Local do câmpus não encontrado." }
-		end
-		lastTeleport[player] = now
-		if Workspace.StreamingEnabled then
-			pcall(function()
-				player:RequestStreamAroundAsync(dest, 4)
-			end)
-		end
-		local char = player.Character
-		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		if not char or not hrp then
-			return { ok = false, message = "Personagem indisponível." }
-		end
-		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.AssemblyAngularVelocity = Vector3.zero
-		char:PivotTo(CFrame.new(dest))
-		return {
-			ok = true,
-			city = "sapucaia",
-			xM = math.round(dest.X * Config.METERS_PER_STUD),
-			zM = math.round(dest.Z * Config.METERS_PER_STUD),
-		}
-	end
-
-	local rawX = data.xM
-	local rawZ = data.zM
-	if not isFiniteNumber(rawX) or not isFiniteNumber(rawZ) then
-		return { ok = false, message = "Coordenadas inválidas." }
-	end
-
-	local xM = rawX :: number
-	local zM = rawZ :: number
-	local isValid, cityId = CityManager.IsValidDestinationMeters(xM, zM)
-	if not isValid then
-		return { ok = false, message = "Ponto fora da área mapeada das 3 cidades." }
-	end
-
-	lastTeleport[player] = now
-
-	-- Garante que o tile de destino esteja construído em Workspace antes de mover o personagem
-	CityManager.EnsureAreaLoadedMeters(xM, zM)
-
-	local preferRoad = if typeof(data.preferRoad) == "boolean" then data.preferRoad else true
-	local char = player.Character
-	local dest = CityManager.ResolveSafeLanding(xM, zM, preferRoad, char)
-
-	if Workspace.StreamingEnabled then
-		pcall(function()
-			player:RequestStreamAroundAsync(dest, 4)
-		end)
-	end
-
-	char = player.Character
-	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-	if not char or not hrp then
-		return { ok = false, message = "Personagem indisponível." }
-	end
-
-	hrp.AssemblyLinearVelocity = Vector3.zero
-	hrp.AssemblyAngularVelocity = Vector3.zero
-	char:PivotTo(CFrame.new(dest))
-
-	return {
-		ok = true,
-		city = cityId or "sapucaia",
-		xM = math.round(dest.X * Config.METERS_PER_STUD),
-		zM = math.round(dest.Z * Config.METERS_PER_STUD),
-	}
-end
 
 setupInitialEnvironment()

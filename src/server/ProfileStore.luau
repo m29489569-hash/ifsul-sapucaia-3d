@@ -10,6 +10,12 @@ ProfileStore.VERSION = 1
 ProfileStore.LOCK_STALE_SECONDS = 300
 
 export type CatchRecord = { count: number, best: number }
+export type CargoItem = {
+	species: string,
+	kg: number,
+	coins: number,
+	paid: boolean, -- a vítima deste item já recebeu a compensação
+}
 export type Profile = {
 	version: number,
 	coins: number,
@@ -18,6 +24,8 @@ export type Profile = {
 	catches: { [string]: CatchRecord },
 	lassos: { [string]: boolean },
 	equipped: string,
+	cargo: { CargoItem }, -- capturas nas costas, ainda não guardadas
+	stations: { [string]: boolean }, -- estações desbloqueadas
 }
 export type Store = {
 	UpdateAsync: (self: any, key: string, fn: (any, any) -> (any, any)) -> any,
@@ -25,6 +33,8 @@ export type Store = {
 export type LoadStatus = "ok" | "locked" | "error"
 
 local DEFAULT_LASSO = "corda_simples"
+local HOME_STATION = "ifsul"
+local MAX_CARGO = 3
 
 local function safeNumber(v: unknown, fallback: number): number
 	if typeof(v) == "number" and v == v and v >= 0 and v < 1e15 then
@@ -44,7 +54,28 @@ function ProfileStore.Sanitize(raw: any): Profile
 		catches = {},
 		lassos = { [DEFAULT_LASSO] = true },
 		equipped = DEFAULT_LASSO,
+		cargo = {},
+		stations = { [HOME_STATION] = true },
 	}
+	if typeof(src.cargo) == "table" then
+		for _, item in ipairs(src.cargo) do
+			if #profile.cargo < MAX_CARGO and typeof(item) == "table" and typeof(item.species) == "string" then
+				table.insert(profile.cargo, {
+					species = item.species,
+					kg = safeNumber(item.kg, 0),
+					coins = math.floor(safeNumber(item.coins, 0)),
+					paid = item.paid == true,
+				})
+			end
+		end
+	end
+	if typeof(src.stations) == "table" then
+		for id, has in pairs(src.stations) do
+			if typeof(id) == "string" and has == true then
+				profile.stations[id] = true
+			end
+		end
+	end
 	if typeof(src.catches) == "table" then
 		for id, rec in pairs(src.catches) do
 			if typeof(id) == "string" and typeof(rec) == "table" then

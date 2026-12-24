@@ -24,8 +24,11 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 
 - 🏛️ **16 edificações reais** em escala 1:1 (portas de `2,1 m = 7,5 studs`, pé-direito de `4,8 m = 17,14 studs`), logo 3D institucional, caixa d'água, ginásio coberto, quadras esportivas, lago dos patos, estacionamentos e Av. Copacabana.
 - 🚪 **92 salas e ambientes internos mobiliados** e navegáveis a pé por todos os setores (`Setores 100–500`, `Bloco 800`, `Biblioteca`, `Sede Social` e `Educação Física`).
-- 🧭 **HUD Institucional em Luau:** detecção em tempo real da sala onde o jogador está, **Buscador de Salas e POIs (`[G]`)**, **Mapa Interativo das 3 Cidades (`[M]`)** com teleporte validado no servidor (Sapucaia do Sul, São Leopoldo e Portão) e alternância **Dia / Noite (`[N]`)**.
+- 🧭 **HUD Institucional em Luau:** detecção em tempo real da sala onde o jogador está, **Buscador de Salas e POIs (`[G]`)**, **Mapa Interativo das 3 Cidades (`[M]`)** com viagem entre estações e GPS (Sapucaia do Sul, São Leopoldo e Portão) e alternância **Dia / Noite (`[N]`)**.
 - 🤠 **Laço Veloz (jogo principal):** corra para ficar cada vez mais rápido (de 28 a 400 km/h), siga o radar e lace **10 criaturas** pelas ruas reais de Sapucaia do Sul. Na disputa, a criatura foge arrastando você, e é preciso equilibrar a tensão da corda e desviar do trânsito. Capturas rendem moedas, laços melhores, páginas do álbum e treino mais rápido, com progresso salvo entre sessões.
+- 🚉 **Estações e zonas seguras:** 18 estações em lugares reais das 3 cidades, além do câmpus. Nelas as capturas são guardadas e viram moedas, e dá para viajar entre as já visitadas. Fora das estações, o mapa marca o destino no GPS.
+- 🪢 **Roubo:** a captura vai nas costas, visível a todos, e outro jogador pode laçá-la em um cabo de guerra até você chegar a uma zona segura. A vítima mantém o registro no álbum e recebe 30% do valor. Quem ainda não chegou a 150 km/h está protegido.
+- 🔥 **Evento da lenda:** a cada 10 a 15 minutos uma criatura gigante desperta em Sapucaia e o servidor inteiro pode laçá-la junto.
 - 🤖 **Arquitetura preparada para agentes de IA:** manifesto padrão `default.project.json` (compatível com Rojo), dados desacoplados em `data/*.json`, script de sincronização automática `tools/sync_campus_data.py` e manual operacional completo em [`AGENTS.md`](AGENTS.md).
 
 ---
@@ -48,8 +51,8 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 | `Shift` / `L2` (segurar) | Andar devagar dentro dos prédios |
 | `C` / direcional para cima | Abrir o **Álbum de criaturas** |
 | `B` | Abrir a **Loja de Laços** |
-| `G` | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + teleporte) |
-| `M` | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca e teleporte) |
+| `G` | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + ida direta, só dentro do câmpus) |
+| `M` | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, viagem entre estações e GPS) |
 | `N` | Alternar ciclo **Dia / Noite** (ativa iluminação dos postes e interiores) |
 | `Esc` | Fechar o buscador de salas ou o mapa das cidades |
 
@@ -78,9 +81,9 @@ ifsul-sapucaia-3d/
 │   │   ├── CityTileCodec.luau      # Decodificador de tiles urbanos IFC2 em lotes
 │   │   ├── CityManager.luau        # Streaming urbano + carregamento sob demanda e pouso seguro
 │   │   ├── CityLoader.server.luau  # Carregamento por raio dos tiles em Workspace.IFSul_City
-│   │   └── CampusServer.server.luau# Controle de Dia/Noite e teleporte validado no servidor
+│   │   └── CampusServer.server.luau# Controle de Dia/Noite e buscador de salas
 │   └── client/                     # StarterPlayerScripts.IFSul
-│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca e teleporte [M])
+│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, viagem e GPS [M])
 │       └── CampusHUD.client.luau   # HUD, detector de sala atual, buscador [G] e mapa [M]
 ├── tools/
 │   ├── sync_campus_data.py         # Gera src/shared/CampusData.luau a partir de data/*.json

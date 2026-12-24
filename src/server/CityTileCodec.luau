@@ -13,6 +13,7 @@ local CollisionGroups = require(script.Parent:WaitForChild("CollisionGroups"))
 local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local CityBuildingKit = require(script.Parent:WaitForChild("CityBuildingKit"))
 local CityYards = require(script.Parent:WaitForChild("CityYards"))
+local SafeZones = require(game:GetService("ReplicatedStorage"):WaitForChild("IFSul"):WaitForChild("SafeZones"))
 
 local CityTileCodec = {}
 
@@ -1368,6 +1369,17 @@ function CityTileCodec.DecodeAndBuildTile(
 	local crosswalks: { CrosswalkInfo } = {}
 	local parkTreePts: { Point2D } = {}
 	local occupiedSidewalkPts: { Point2D } = {}
+	-- Os abrigos das estações ficam na calçada: nada do tile pode nascer em cima deles
+	local tileStuds = 500 * CityStyle.STUDS_PER_METER
+	local stations = SafeZones.InSquare(tx * tileStuds, tz * tileStuds, tileStuds)
+	for _, station in ipairs(stations) do
+		local yaw = math.atan2(-station.cframe.LookVector.X, -station.cframe.LookVector.Z)
+		CityYards.AddObstacle(yardGrid, station.cframe.X, station.cframe.Z, SafeZones.LENGTH + 4, SafeZones.DEPTH + 4, yaw, "solid")
+		for along = -SafeZones.LENGTH * 0.5, SafeZones.LENGTH * 0.5, 8 do
+			local spot = station.cframe * Vector3.new(along, 0, 0)
+			table.insert(occupiedSidewalkPts, { x = spot.X, z = spot.Z })
+		end
+	end
 
 	local function readDetail(j: number): CityBuildingKit.Detail
 		local o2 = j * 2
@@ -1442,6 +1454,18 @@ function CityTileCodec.DecodeAndBuildTile(
 		local sy = buffer.readu16(buf, syOff + o2) / 100
 		local sz = buffer.readu16(buf, szOff + o2) / 20
 		local yaw = (buffer.readu16(buf, yawOff + o2) / 65536) * TWO_PI
+
+		if
+			#stations > 0
+			and (catId == CAT_GROUND or catId == CAT_ROADS)
+			and matId ~= MAT_ASPHALT
+			and sx < 40
+			and sz < 40
+			and SafeZones.HitsShelter(stations, px, pz, 4)
+		then
+			i += 1
+			continue
+		end
 
 		if hasKit and catId == CAT_BUILDINGS and pType == PART_BLOCK and bit32.band(flags, FLAG_COLLIDE) ~= 0 then
 			-- o câmpus já tem esta casa: descarta o prédio do tile e os seus detalhes

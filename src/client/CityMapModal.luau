@@ -11,6 +11,8 @@ local UserInputService = game:GetService("UserInputService")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CityMapData = require(IFSulFolder:WaitForChild("CityMapData"))
+local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
+local Gps = require(script.Parent:WaitForChild("Gps"))
 
 export type CityMapController = {
 	SetVisible: (visible: boolean) -> (),
@@ -21,7 +23,7 @@ export type CityMapController = {
 
 type SearchEntry = {
 	id: string,
-	kind: string, -- "campus" | "highway" | "avenue" | "street"
+	kind: string, -- "station" | "campus" | "highway" | "avenue" | "street"
 	tag: string,
 	city: string,
 	title: string,
@@ -29,6 +31,7 @@ type SearchEntry = {
 	x: number,
 	z: number,
 	targetKey: string?,
+	stationId: string?,
 	search: string,
 	featured: boolean,
 	color: Color3,
@@ -40,8 +43,7 @@ type SelectedTarget = {
 	city: string,
 	x: number,
 	z: number,
-	preferRoad: boolean,
-	targetKey: string?,
+	stationId: string?, -- só estações permitem viajar; o resto vira destino do GPS
 }
 
 type PinRecord = {
@@ -206,8 +208,7 @@ end
 
 function CityMapModal.Init(
 	screenGui: ScreenGui,
-	_teleportLocationRE: RemoteEvent,
-	teleportCityRF: RemoteFunction,
+	travelRF: RemoteFunction,
 	onOpenCallback: (() -> ())?
 ): CityMapController
 	local player = Players.LocalPlayer
@@ -797,7 +798,7 @@ function CityMapModal.Init(
 	hintPill.Font = Enum.Font.GothamMedium
 	hintPill.TextSize = 10
 	hintPill.TextColor3 = Color3.fromRGB(164, 186, 210)
-	hintPill.Text = "Clique: marcar  •  Duplo clique: ir  •  Scroll: zoom"
+	hintPill.Text = "Clique: escolher  •  Duplo clique: ir ou marcar no GPS  •  Scroll: zoom"
 	hintPill.ZIndex = 46
 	hintPill.Parent = mapViewport
 	createCorner(hintPill, 8)
@@ -1027,7 +1028,7 @@ function CityMapModal.Init(
 	selTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	selTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	selTitleLbl.TextColor3 = Color3.fromRGB(244, 248, 255)
-	selTitleLbl.Text = "IFSul — Portaria Principal"
+	selTitleLbl.Text = "IFSul"
 	selTitleLbl.ZIndex = 35
 	selTitleLbl.Parent = targetCard
 
@@ -1040,7 +1041,7 @@ function CityMapModal.Init(
 	selMetaLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	selMetaLbl.TextXAlignment = Enum.TextXAlignment.Left
 	selMetaLbl.TextColor3 = Color3.fromRGB(142, 166, 192)
-	selMetaLbl.Text = "Câmpus Sapucaia do Sul (Spawn)"
+	selMetaLbl.Text = "Câmpus Sapucaia do Sul"
 	selMetaLbl.ZIndex = 35
 	selMetaLbl.Parent = targetCard
 
@@ -1053,19 +1054,11 @@ function CityMapModal.Init(
 	teleportBtn.Font = Enum.Font.GothamBlack
 	teleportBtn.TextSize = 13
 	teleportBtn.TextColor3 = Color3.new(1, 1, 1)
-	teleportBtn.Text = "Teleportar para este local  →"
+	teleportBtn.Text = "Marcar no GPS"
 	teleportBtn.ZIndex = 35
 	teleportBtn.Parent = targetCard
 	createCorner(teleportBtn, 9)
 	createStroke(teleportBtn, Color3.fromRGB(112, 238, 138), 1, 0.45)
-
-	local tpGrad = Instance.new("UIGradient")
-	tpGrad.Rotation = 90
-	tpGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(54, 196, 86)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(32, 138, 56)),
-	})
-	tpGrad.Parent = teleportBtn
 
 	-- Estado de câmera, declutter e seleção
 	local activeCityFilter = "all"
@@ -1073,14 +1066,24 @@ function CityMapModal.Init(
 	local centerU, centerV = worldToNorm((world.minXM + world.maxXM) * 0.5, (world.minZM + world.maxZM) * 0.5)
 	local isTeleporting = false
 	local selectedTarget: SelectedTarget = {
-		title = "IFSul — Portaria Principal",
-		subtitle = "Câmpus Sapucaia do Sul (Spawn)",
+		title = "IFSul",
+		subtitle = "Câmpus Sapucaia do Sul",
 		city = "sapucaia",
 		x = CityMapData.Campus.spawnM.x,
 		z = CityMapData.Campus.spawnM.z,
-		preferRoad = false,
-		targetKey = "spawn",
+		stationId = SafeZones.HOME,
 	}
+
+	local function isUnlocked(stationId: string): boolean
+		local list = player:GetAttribute("Stations")
+		return typeof(list) == "string" and table.find(string.split(list, ","), stationId) ~= nil
+	end
+
+	-- Viajar exige estar em uma zona segura e já ter visitado o destino
+	local function canTravel(target: SelectedTarget): boolean
+		local here = player:GetAttribute("SafeZone")
+		return target.stationId ~= nil and here ~= nil and here ~= target.stationId and isUnlocked(target.stationId)
+	end
 
 	local cityLabelAnchors: { WorldAnchorGui } = {}
 	local shieldAnchors: { WorldAnchorGui } = {}
@@ -1301,6 +1304,14 @@ function CityMapModal.Init(
 		targetCardStroke.Color = cBorder
 		selTitleLbl.Text = selectedTarget.title
 		selMetaLbl.Text = selectedTarget.subtitle
+		if selectedTarget.stationId then
+			selMetaLbl.Text = if not isUnlocked(selectedTarget.stationId)
+				then "Bloqueada: corra até lá uma vez"
+				elseif player:GetAttribute("SafeZone") == selectedTarget.stationId then "Você está aqui"
+				elseif player:GetAttribute("SafeZone") == nil then "Para viajar, entre em uma estação"
+				else selectedTarget.subtitle
+		end
+		teleportBtn.Text = if canTravel(selectedTarget) then "Viajar para cá  →" else "Marcar no GPS"
 
 		local px, pz = getPlayerMeters()
 		if px and pz then
@@ -1317,13 +1328,30 @@ function CityMapModal.Init(
 
 	-- Índice pesquisável enriquecido com tags visuais
 	local searchEntries: { SearchEntry } = {}
+	for _, station in ipairs(SafeZones.List) do
+		table.insert(searchEntries, {
+			id = "station_" .. station.id,
+			kind = "station",
+			tag = "S",
+			city = station.city,
+			title = station.name,
+			subtitle = station.place,
+			x = station.x,
+			z = station.z,
+			targetKey = if station.campus then "spawn" else nil,
+			stationId = station.id,
+			search = normalizeQuery("estacao parada zona segura " .. station.name .. " " .. station.place .. " " .. getCityName(station.city)),
+			featured = true,
+			color = Color3.fromRGB(86, 214, 110),
+		})
+	end
 	for _, lm in ipairs(CityMapData.Landmarks) do
+		if lm.id == "campus_portaria" then
+			continue -- já aparece como a estação IFSul
+		end
 		local tKey: string? = nil
 		local isCampus = false
-		if lm.id == "campus_portaria" then
-			tKey = "spawn"
-			isCampus = true
-		elseif lm.id == "campus_auditorio" then
+		if lm.id == "campus_auditorio" then
 			tKey = "poi:poi_setor100_auditorio"
 			isCampus = true
 		elseif lm.id == "campus_biblioteca" then
@@ -1387,35 +1415,31 @@ function CityMapModal.Init(
 		if isTeleporting then
 			return
 		end
+		if not canTravel(target) then
+			Gps.Set({
+				title = target.title,
+				position = Vector3.new(target.x, 0, target.z) * Config.STUDS_PER_METER,
+			})
+			backdrop.Visible = false
+			return
+		end
 		isTeleporting = true
 		teleportBtn.BackgroundColor3 = Color3.fromRGB(48, 66, 86)
 		teleportBtn.Text = "Carregando região..."
 
-		local payload: { [string]: any }
-		if target.targetKey then
-			payload = { targetKey = target.targetKey }
-		else
-			payload = {
-				xM = target.x,
-				zM = target.z,
-				preferRoad = target.preferRoad,
-			}
-		end
-
 		local ok, res = pcall(function()
-			return teleportCityRF:InvokeServer(payload)
+			return travelRF:InvokeServer(target.stationId)
 		end)
 
 		isTeleporting = false
 		teleportBtn.BackgroundColor3 = Color3.fromRGB(44, 174, 74)
 
 		if ok and typeof(res) == "table" and res.ok == true then
-			teleportBtn.Text = "Teleportar para este local  →"
 			backdrop.Visible = false
 		else
 			local errMsg = if ok and typeof(res) == "table" and typeof(res.message) == "string"
 				then res.message
-				else "Não foi possível teleportar para este ponto."
+				else "Não foi possível viajar agora."
 			selMetaLbl.Text = errMsg
 			teleportBtn.Text = "Tentar novamente"
 		end
@@ -1544,8 +1568,7 @@ function CityMapModal.Init(
 							city = entry.city,
 							x = entry.x,
 							z = entry.z,
-							preferRoad = (entry.targetKey == nil),
-							targetKey = entry.targetKey,
+							stationId = entry.stationId,
 						}
 
 						local isHovered = false
@@ -1759,13 +1782,12 @@ function CityMapModal.Init(
 
 		campusBadge.MouseButton1Click:Connect(function()
 			setSelectedTarget({
-				title = "IFSul — Portaria Principal",
-				subtitle = "Câmpus Sapucaia do Sul (Spawn)",
+				title = "IFSul",
+				subtitle = "Câmpus Sapucaia do Sul",
 				city = "sapucaia",
 				x = CityMapData.Campus.spawnM.x,
 				z = CityMapData.Campus.spawnM.z,
-				preferRoad = false,
-				targetKey = "spawn",
+				stationId = SafeZones.HOME,
 			})
 			focusPointMeters(CityMapData.Campus.centerM.x, CityMapData.Campus.centerM.z, 12.0)
 		end)
@@ -1869,6 +1891,59 @@ function CityMapModal.Init(
 		shieldsLayer.Parent = mapWorldCanvas
 
 		-- 4. Pins interativos com anel externo, miolo brilhante, tooltip e declutter automático
+		for idx, station in ipairs(SafeZones.List) do
+			if station.campus then
+				continue -- o selo do câmpus já marca esta
+			end
+			local pu, pv = worldToNorm(station.x, station.z)
+			local pin = Instance.new("TextButton")
+			pin.Name = "Station_" .. station.id
+			pin.AnchorPoint = Vector2.new(0.5, 0.5)
+			pin.Position = UDim2.fromScale(pu, pv)
+			pin.Size = UDim2.fromOffset(20, 20)
+			pin.Font = Enum.Font.GothamBlack
+			pin.TextSize = 12
+			pin.TextColor3 = Color3.new(1, 1, 1)
+			pin.Text = "S"
+			pin.ZIndex = 46
+			pin.Parent = pinsLayer
+			createCorner(pin, 6)
+			createStroke(pin, Color3.fromRGB(10, 16, 24), 1.4, 0.1)
+			local function refresh()
+				pin.BackgroundColor3 = if isUnlocked(station.id) then Config.Colors.IFSulGreen else Color3.fromRGB(104, 114, 126)
+			end
+			refresh()
+			player:GetAttributeChangedSignal("Stations"):Connect(refresh)
+			pin.MouseEnter:Connect(function()
+				local center = pin.AbsolutePosition + pin.AbsoluteSize * 0.5 - mapViewport.AbsolutePosition
+				hoverTooltip.Text = station.name .. (if isUnlocked(station.id) then "" else " (bloqueada)")
+				hoverTooltip.Position = UDim2.fromOffset(math.round(center.X), math.round(center.Y - 14))
+				hoverTooltip.Visible = true
+			end)
+			pin.MouseLeave:Connect(function()
+				hoverTooltip.Visible = false
+			end)
+			pin.MouseButton1Click:Connect(function()
+				setSelectedTarget({
+					title = station.name,
+					subtitle = station.place,
+					city = station.city,
+					x = station.x,
+					z = station.z,
+					stationId = station.id,
+				})
+			end)
+			table.insert(pinRecords, {
+				id = station.id,
+				title = station.name,
+				city = station.city,
+				u = pu,
+				v = pv,
+				isCampusSub = false,
+				priority = idx,
+				button = pin,
+			})
+		end
 		for idx, lm in ipairs(CityMapData.Landmarks) do
 			if lm.id ~= "campus_portaria" then
 				local pu, pv = worldToNorm(lm.x, lm.z)
@@ -1914,22 +1989,12 @@ function CityMapModal.Init(
 				end)
 
 				pin.MouseButton1Click:Connect(function()
-					local tKey: string? = nil
-					if lm.id == "campus_auditorio" then
-						tKey = "poi:poi_setor100_auditorio"
-					elseif lm.id == "campus_biblioteca" then
-						tKey = "poi:poi_biblioteca_sul"
-					elseif lm.id == "campus_esportes" then
-						tKey = "poi:poi_esportes"
-					end
 					setSelectedTarget({
 						title = lm.title,
 						subtitle = lm.subtitle,
 						city = lm.city,
 						x = lm.x,
 						z = lm.z,
-						preferRoad = (tKey == nil),
-						targetKey = tKey,
 					})
 				end)
 
@@ -2001,7 +2066,7 @@ function CityMapModal.Init(
 	end)
 
 	-- Identifica rua ou ponto clicado livremente no mapa
-	local function describeClickedPoint(xM: number, zM: number): (string, string, string, boolean, number, number)
+	local function describeClickedPoint(xM: number, zM: number): (string, string, string)
 		local bestCity = "sapucaia"
 		local bestCityDist = math.huge
 		for _, cInfo in ipairs(CityMapData.Cities) do
@@ -2029,7 +2094,7 @@ function CityMapModal.Init(
 
 		if bestStreet and bestStreetDist <= 380 then
 			bestCity = bestStreet.city
-			return bestStreet.name, getCityName(bestCity) .. " • Próximo à via", bestCity, true, xM, zM
+			return bestStreet.name, getCityName(bestCity) .. " • Próximo à via", bestCity
 		end
 
 		if bestStreet then
@@ -2037,10 +2102,7 @@ function CityMapModal.Init(
 		end
 		return string.format("Ponto (%d m, %d m)", math.round(xM), math.round(zM)),
 			getCityName(bestCity) .. " • Clique livre no mapa",
-			bestCity,
-			true,
-			xM,
-			zM
+			bestCity
 	end
 
 	-- Pan, Zoom centrado no cursor e Clique / Duplo Clique
@@ -2134,15 +2196,13 @@ function CityMapModal.Init(
 				local vpSize = mapViewport.AbsoluteSize
 				if endPos.X >= vpPos.X and endPos.X <= vpPos.X + vpSize.X and endPos.Y >= vpPos.Y and endPos.Y <= vpPos.Y + vpSize.Y then
 					local xM, zM = screenPosToMeters(endPos.X, endPos.Y)
-					local title, sub, cityId, preferRoad, tx, tz = describeClickedPoint(xM, zM)
+					local title, sub, cityId = describeClickedPoint(xM, zM)
 					local target: SelectedTarget = {
 						title = title,
 						subtitle = sub,
 						city = cityId,
-						x = tx,
-						z = tz,
-						preferRoad = preferRoad,
-						targetKey = nil,
+						x = xM,
+						z = zM,
 					}
 					setSelectedTarget(target)
 

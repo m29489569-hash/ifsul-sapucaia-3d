@@ -12,6 +12,7 @@ export type Rig = {
 	height: number,
 	hover: number,
 	stride: number,
+	scale: number,
 }
 
 local CreatureModels = {}
@@ -38,6 +39,7 @@ local function newBuilder(name: string, height: number): Builder
 		height = height,
 		hover = 0,
 		stride = 9,
+		scale = 1,
 	}
 	local function add(
 		round: boolean,
@@ -351,7 +353,37 @@ function CreatureModels.Build(id: string): Rig
 	return builder()
 end
 
-local function limbCFrame(l: Limb, t: number, pace: number, stride: number): CFrame
+-- Redimensiona um rig recém-criado (carga nas costas e lendas)
+function CreatureModels.Scale(rig: Rig, factor: number)
+	local scaled: { [Limb]: Limb } = {}
+	for i, part in ipairs(rig.parts) do
+		part.Size *= factor
+		local offset = rig.offsets[i]
+		rig.offsets[i] = offset.Rotation + offset.Position * factor
+		local l = rig.limbs[i]
+		if l then
+			local copy = scaled[l]
+			if not copy then
+				copy = table.clone(l)
+				copy.pivot = l.pivot * factor
+				scaled[l] = copy
+			end
+			rig.limbs[i] = copy
+		end
+		for _, effect in ipairs(part:GetChildren()) do
+			if effect:IsA("Fire") then
+				effect.Size *= factor
+			elseif effect:IsA("PointLight") then
+				effect.Range = math.min(60, effect.Range * factor)
+			end
+		end
+	end
+	rig.height *= factor
+	rig.hover *= factor
+	rig.scale *= factor
+end
+
+local function limbCFrame(l: Limb, t: number, pace: number, stride: number, scale: number): CFrame
 	local pivot = CFrame.new(l.pivot)
 	if l.kind == "leg" then
 		return pivot * CFrame.Angles(math.sin(t * stride * (0.6 + pace) + l.phase) * 0.75 * math.min(1, pace * 1.6), 0, 0) * pivot:Inverse()
@@ -366,7 +398,7 @@ local function limbCFrame(l: Limb, t: number, pace: number, stride: number): CFr
 		return pivot * CFrame.Angles(0.25 * pace + math.sin(t * 9) * 0.08, 0, 0) * pivot:Inverse()
 	elseif l.kind == "snake" then
 		local sway = math.sin(t * 5 - l.index * 0.65)
-		return CFrame.new(sway * (0.35 + l.index * 0.09), math.sin(t * 3.4 - l.index * 0.5) * 0.3, 0)
+		return CFrame.new(sway * (0.35 + l.index * 0.09) * scale, math.sin(t * 3.4 - l.index * 0.5) * 0.3 * scale, 0)
 	end
 	return CFrame.identity
 end
@@ -376,11 +408,11 @@ function CreatureModels.Pose(rig: Rig, root: CFrame, t: number, pace: number, di
 	local bob = if pace > 0.05
 		then math.abs(math.sin(t * rig.stride * (0.6 + pace))) * 0.35
 		else math.sin(t * 2.2) * 0.06
-	local base = root * CFrame.new(0, bob + rig.hover * (1 + math.sin(t * 2.6) * 0.12), 0)
+	local base = root * CFrame.new(0, bob * rig.scale + rig.hover * (1 + math.sin(t * 2.6) * 0.12), 0)
 	local frames = table.create(#rig.parts) :: { CFrame }
 	for i, offset in ipairs(rig.offsets) do
 		local l = rig.limbs[i]
-		frames[i] = if l then base * limbCFrame(l, t, pace, rig.stride) * offset else base * offset
+		frames[i] = if l then base * limbCFrame(l, t, pace, rig.stride, rig.scale) * offset else base * offset
 	end
 	if direct then
 		for i, part in ipairs(rig.parts) do

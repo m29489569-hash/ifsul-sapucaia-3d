@@ -228,6 +228,37 @@ function LassoHud.UpdateFight(state: LassoMath.State, surgeIn: number, pulling: 
 	fight.Rotation = if state.tension > LassoMath.SWEET_MAX then math.sin(os.clock() * 50) * 0.8 else 0
 end
 
+-- Cabo de guerra entre jogadores: cada um precisa encher a própria barra
+function LassoHud.ShowDuel(title: string?, color: Color3?)
+	fight.Visible = title ~= nil
+	hint.Visible = title == nil
+	if title and color then
+		fightName.Text = title
+		fightName.TextColor3 = color
+		fightStroke.Color = color
+	end
+end
+
+function LassoHud.UpdateDuel(progress: number, tension: number, stunned: boolean, pulling: boolean, isVictim: boolean)
+	staminaFill.Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)
+	tensionCursor.Position = UDim2.new(math.clamp(tension, 0, 1), 0, 0, -4)
+	local message = if isVictim then "SEGURE para se soltar e CORRA!" else "SEGURE para puxar"
+	local color = Config.Colors.TextPrimary
+	if stunned then
+		message, color = "Escorregou! Espere...", RED
+	elseif tension > LassoMath.SWEET_MAX then
+		message, color = "Solte um pouco!", RED
+	elseif pulling and tension >= LassoMath.SWEET_MIN then
+		message, color = "Isso! Mantenha no verde", GREEN
+	elseif pulling then
+		message = "Puxando..."
+	end
+	fightText.Text = message
+	fightText.TextColor3 = color
+	tensionCursor.BackgroundColor3 = if stunned or tension > LassoMath.SWEET_MAX then RED else Color3.new(1, 1, 1)
+	fight.Rotation = 0
+end
+
 -- ===================== Avisos =====================
 
 local toast = label(gui, UDim2.new(1, -40, 0, 30), UDim2.new(0.5, 0, 0.32, 0), 22, Enum.Font.GothamBlack)
@@ -323,11 +354,19 @@ function LassoHud.ShowCatch(data: any)
 	local detail = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 165), 14, Enum.Font.GothamSemibold)
 	detail.Text = species.rarity .. "  •  " .. CreatureCatalog.FormatMass(data.kg)
 	local coins = label(card, UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 186), 19, Enum.Font.GothamBlack)
-	coins.Text = string.format("+%d moedas", data.coins)
+	coins.Text = string.format(if data.legend then "+%d moedas" else "Vale %d moedas", data.coins)
 	coins.TextColor3 = YELLOW
 	local extra = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 214), 13, Enum.Font.GothamBold)
-	extra.Text = if data.isNew then "Treino de corrida +10% para sempre" else string.format("Você já laçou %d", data.count)
-	extra.TextColor3 = if data.isNew then GREEN else Config.Colors.TextMuted
+	if data.legend then
+		extra.Text = if data.carries then "Você liderou! Guarde a lenda logo!" else string.format("Você foi o %dº que mais ajudou", data.place)
+		extra.TextColor3 = if data.carries then GREEN else Config.Colors.TextPrimary
+	elseif data.isNew then
+		extra.Text = "Treino de corrida +10% para sempre"
+		extra.TextColor3 = GREEN
+	else
+		extra.Text = "Leve até uma zona segura"
+		extra.TextColor3 = Config.Colors.TextPrimary
+	end
 
 	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	task.spawn(function()
@@ -357,12 +396,16 @@ local function fit()
 	end
 	local short = size.Y < 480
 	-- Em telas estreitas os botões do topo ocupam a esquerda: o radar vai para o canto direito (ou desce, em pé)
-	local narrow = size.X < 1000
+	local narrow = size.X < 1120
 	local corner = narrow and size.X >= 600
 	radar.AnchorPoint = Vector2.new(if corner then 1 else 0.5, 0)
 	radar.Size = UDim2.fromOffset(if short then 236 else 290, 48)
 	radar.Position = if corner then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 60 else 12)
-	hint.Position = UDim2.new(0.5, 0, 0, if corner then 58 elseif narrow then 112 else 66)
+	-- No canto direito a dica fica sob o radar, longe dos painéis da esquerda
+	hint.AnchorPoint = Vector2.new(if corner then 1 else 0.5, 0)
+	hint.Size = if corner then UDim2.new(0.55, 0, 0, 24) else UDim2.new(1, -40, 0, 24)
+	hint.TextXAlignment = if corner then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
+	hint.Position = if corner then UDim2.new(1, -14, 0, 56) else UDim2.new(0.5, 0, 0, if narrow then 112 else 66)
 	hint.TextSize = if short then 14 else 17
 	fight.Position = UDim2.new(0.5, 0, 0, if short then 50 elseif narrow then 64 else 70)
 	fightScale.Scale = math.min(1, (size.X - 24) / 400, if short then 0.78 else 1)

@@ -12,6 +12,7 @@ local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
+local Rope = require(script.Parent:WaitForChild("Rope"))
 
 export type State = {
 	id: number,
@@ -22,21 +23,23 @@ export type State = {
 	startAt: number,
 	offset: number,
 	speed: number,
-	userId: number?,
-	rope: number,
+	legend: boolean,
+	hooks: { number }, -- UserIds de quem está com a corda presa
 	current: Vector3, -- posição no chão calculada no último quadro
 	facing: Vector3,
 	groundY: number,
 	nextGroundAt: number,
 	rig: CreatureModels.Rig?,
-	ropeEnd: BasePart?,
-	beam: Beam?,
+	ropes: { [number]: Rope.Rope },
+	beacon: BasePart?,
 }
 
 local CreatureRenderer = {}
 
 local SHOW_DISTANCE = 700
 local HIDE_DISTANCE = 800
+local LEGEND_DISTANCE = 3000
+local LEGEND_SCALE = 2.6
 local ROAD_Y = 0.15
 
 local states: { [number]: State } = {}
@@ -56,22 +59,19 @@ function CreatureRenderer.Traveled(s: State): number
 	return s.offset + math.max(0, Workspace:GetServerTimeNow() - s.startAt) * s.speed
 end
 
-local function destroyRope(s: State)
-	if s.beam then
-		s.beam:Destroy()
-		s.beam = nil
+local function destroyRopes(s: State)
+	for _, rope in pairs(s.ropes) do
+		rope:Destroy()
 	end
-	if s.ropeEnd then
-		s.ropeEnd:Destroy()
-		s.ropeEnd = nil
-	end
+	table.clear(s.ropes)
 end
 
 local function destroyRig(s: State)
-	destroyRope(s)
+	destroyRopes(s)
 	if s.rig then
 		s.rig.model:Destroy()
 		s.rig = nil
+		s.beacon = nil
 	end
 end
 
@@ -81,7 +81,8 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 	gui.Name = "NameTag"
 	gui.Size = UDim2.fromOffset(190, 40)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, rig.height - 1 + rig.hover, 0)
-	gui.MaxDistance = 170
+	gui.MaxDistance = if s.legend then 1200 else 170
+	gui.AlwaysOnTop = s.legend
 	gui.LightInfluence = 0
 	gui.Adornee = rig.parts[1]
 	gui.Parent = rig.model
@@ -89,7 +90,7 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = 15
+	label.TextSize = if s.legend then 22 else 15
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.3
 	label.Text = s.species.name
@@ -102,6 +103,24 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 		highlight.Parent = rig.model
 	end
+end
+
+-- Facho de luz que marca a lenda de longe
+local function createBeacon(s: State, rig: CreatureModels.Rig)
+	local beacon = Instance.new("Part")
+	beacon.Name = "Beacon"
+	beacon.Shape = Enum.PartType.Cylinder
+	beacon.Size = Vector3.new(700, 5, 5)
+	beacon.Color = CreatureCatalog.RarityColors["Lendário"]
+	beacon.Material = Enum.Material.Neon
+	beacon.Transparency = 0.55
+	beacon.Anchored = true
+	beacon.CanCollide = false
+	beacon.CanQuery = false
+	beacon.CanTouch = false
+	beacon.CastShadow = false
+	beacon.Parent = rig.model
+	s.beacon = beacon
 end
 
 local function apply(data: any)
@@ -119,19 +138,16 @@ local function apply(data: any)
 		startAt = data.startAt,
 		offset = data.offset,
 		speed = data.speed,
-		userId = data.userId,
-		rope = data.rope or 0,
+		legend = data.legend == true,
+		hooks = data.hooks,
 		current = if previous then previous.current else data.position,
 		facing = if previous then previous.facing else CFrame.Angles(0, data.id * 2.4, 0).LookVector,
 		groundY = if previous then previous.groundY else ROAD_Y,
 		nextGroundAt = 0,
 		rig = if previous then previous.rig else nil,
-		ropeEnd = nil,
-		beam = nil,
+		ropes = if previous then previous.ropes else {},
+		beacon = if previous then previous.beacon else nil,
 	}
-	if previous then
-		destroyRope(previous)
-	end
 	states[data.id] = s
 end
 
@@ -148,70 +164,26 @@ local function sampleGround(s: State, now: number)
 	s.groundY = if hit then hit.Position.Y else ROAD_Y
 end
 
-local function handAttachment(userId: number): (Attachment?, Player?)
-	local owner = Players:GetPlayerByUserId(userId)
-	local character = if owner then owner.Character else nil
-	if not character then
-		return nil, nil
+local function updateRopes(s: State, rig: CreatureModels.Rig)
+	for userId, rope in pairs(s.ropes) do
+		if not table.find(s.hooks, userId) then
+			rope:Destroy()
+			s.ropes[userId] = nil
+		end
 	end
-	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-	if not hand or not hand:IsA("BasePart") then
-		return nil, nil
+	for _, userId in ipairs(s.hooks) do
+		local owner = Players:GetPlayerByUserId(userId)
+		if owner then
+			local rope = s.ropes[userId]
+			if not rope then
+				rope = Rope.New(owner, ShopCatalog.GetOrDefault(owner:GetAttribute("Lasso")).ropeColor, folder :: Folder)
+				s.ropes[userId] = rope
+			end
+			-- Durante o arremesso a ponta viaja da mão até a criatura
+			local remaining = if s.legend then 0 else (s.startAt - Workspace:GetServerTimeNow()) / LassoMath.THROW_SECONDS
+			rope:Update(rig.parts[1].Position, 1 - math.clamp(remaining, 0, 1))
+		end
 	end
-	local grip = hand:FindFirstChild("LassoGrip")
-	if grip and grip:IsA("Attachment") then
-		return grip, owner
-	end
-	local created = Instance.new("Attachment")
-	created.Name = "LassoGrip"
-	created.Parent = hand
-	return created, owner
-end
-
-local function updateRope(s: State, rig: CreatureModels.Rig)
-	if s.mode ~= "fight" or not s.userId then
-		return
-	end
-	local grip, owner = handAttachment(s.userId)
-	if not grip or not owner then
-		destroyRope(s)
-		return
-	end
-	if not s.beam or not s.ropeEnd then
-		local anchor = Instance.new("Part")
-		anchor.Name = "RopeEnd"
-		anchor.Size = Vector3.one * 0.2
-		anchor.Transparency = 1
-		anchor.Anchored = true
-		anchor.CanCollide = false
-		anchor.CanQuery = false
-		anchor.CanTouch = false
-		anchor.Parent = folder
-		local tip = Instance.new("Attachment")
-		tip.Parent = anchor
-		local lasso = ShopCatalog.GetOrDefault(owner:GetAttribute("Lasso"))
-		local beam = Instance.new("Beam")
-		beam.Attachment1 = tip
-		beam.Width0 = 0.22
-		beam.Width1 = 0.22
-		beam.FaceCamera = true
-		beam.Segments = 12
-		beam.Color = ColorSequence.new(lasso.ropeColor)
-		beam.LightInfluence = 0.4
-		beam.Transparency = NumberSequence.new(0)
-		beam.Parent = anchor
-		s.ropeEnd = anchor
-		s.beam = beam
-	end
-	local beam = s.beam :: Beam
-	beam.Attachment0 = grip
-	-- Durante o arremesso a ponta viaja da mão até a criatura
-	local remaining = (s.startAt - Workspace:GetServerTimeNow()) / LassoMath.THROW_SECONDS
-	local target = rig.parts[1].Position
-	local from = grip.WorldPosition
-	local alpha = 1 - math.clamp(remaining, 0, 1)
-	local arc = math.sin(alpha * math.pi) * 5;
-	(s.ropeEnd :: BasePart).Position = from:Lerp(target, alpha) + Vector3.new(0, arc, 0)
 end
 
 local function update(dt: number)
@@ -234,11 +206,15 @@ local function update(dt: number)
 		s.current = target
 		local flatDistance = ((target - eye) * Vector3.new(1, 0, 1)).Magnitude
 		local rig = s.rig
-		if rig and flatDistance > HIDE_DISTANCE and s.mode ~= "fight" then
+		if rig and flatDistance > (if s.legend then LEGEND_DISTANCE + 200 else HIDE_DISTANCE) and s.mode ~= "fight" then
 			destroyRig(s)
 			rig = nil
-		elseif not rig and flatDistance < SHOW_DISTANCE then
+		elseif not rig and flatDistance < (if s.legend then LEGEND_DISTANCE else SHOW_DISTANCE) then
 			local built = CreatureModels.Build(s.species.id)
+			if s.legend then
+				CreatureModels.Scale(built, LEGEND_SCALE)
+				createBeacon(s, built)
+			end
 			createLabel(s, built)
 			built.model.Parent = folder
 			s.rig = built
@@ -256,7 +232,10 @@ local function update(dt: number)
 			local position = Vector3.new(target.X, s.groundY, target.Z)
 			local pace = if direction then math.clamp(s.speed / 55, 0.6, 1.8) else 0
 			CreatureModels.Pose(rig, CFrame.lookAt(position, position + look), now + s.id * 1.7, pace)
-			updateRope(s, rig)
+			if s.beacon then
+				s.beacon.CFrame = CFrame.new(position + Vector3.new(0, 350 + rig.height, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			end
+			updateRopes(s, rig)
 		end
 	end
 end
@@ -289,10 +268,15 @@ function CreatureRenderer.Start()
 	end)
 
 	local sync = IFSulFolder:WaitForChild("Remotes"):WaitForChild("CreatureSync") :: RemoteEvent
-	sync.OnClientEvent:Connect(function(op: string, list: { any })
+	sync.OnClientEvent:Connect(function(op: string, list: any)
 		if op == "set" then
 			for _, data in ipairs(list) do
 				apply(data)
+			end
+		elseif op == "hooks" then
+			local s = states[list.id]
+			if s then
+				s.hooks = list.hooks
 			end
 		elseif op == "remove" then
 			for _, id in ipairs(list) do

@@ -122,7 +122,12 @@ local function sample(player: Player, now: number)
 	local speed = delta.Magnitude / dt
 	local maxSpeed = SpeedCurve.MaxSpeed(profile.points)
 	local towSpeed = player:GetAttribute("TowSpeed")
-	local allowed = math.max(maxSpeed, if typeof(towSpeed) == "number" then towSpeed * 1.4 else 0)
+	local chaseSpeed = player:GetAttribute("ChaseSpeed")
+	local allowed = math.max(
+		maxSpeed,
+		if typeof(towSpeed) == "number" then towSpeed * 1.4 else 0,
+		if typeof(chaseSpeed) == "number" then chaseSpeed else 0
+	)
 
 	local trail = root:FindFirstChild("SpeedTrail")
 	if trail and trail:IsA("Trail") then

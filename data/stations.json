@@ -1,0 +1,24 @@
+{
+  "comment": "Estacoes do Laco Veloz (zonas seguras). xM/zM = lugar real (OSM); tools/city/place_stations.py acha a calcada livre mais proxima.",
+  "stations": [
+    { "id": "ifsul", "city": "sapucaia", "name": "IFSul", "place": "Câmpus Sapucaia do Sul", "campus": true, "xM": -51, "zM": 12 },
+    { "id": "sapucaia", "city": "sapucaia", "name": "Estação Sapucaia", "place": "Centro de Sapucaia", "xM": 669, "zM": 898 },
+    { "id": "luiz_pasteur", "city": "sapucaia", "name": "Estação Luiz Pasteur", "place": "Av. Luiz Pasteur", "xM": -920, "zM": 1963 },
+    { "id": "zoologico", "city": "sapucaia", "name": "Parada Zoológico", "place": "Parque Zoológico", "xM": -1230, "zM": -1600 },
+    { "id": "tres_figueiras", "city": "sapucaia", "name": "Parada Três Figueiras", "place": "Praça Três Figueiras", "xM": 2535, "zM": 2307 },
+    { "id": "sete_povos", "city": "sapucaia", "name": "Parada Sete Povos", "place": "Praça Sete Povos", "xM": 1529, "zM": 3839 },
+    { "id": "americas", "city": "sapucaia", "name": "Parada das Américas", "place": "Praça das Américas", "xM": 2661, "zM": -1953 },
+    { "id": "vera_schmidt", "city": "sapucaia", "name": "Parada Vera Schmidt", "place": "Praça Vera W. Schmidt", "xM": 4977, "zM": -1225 },
+    { "id": "unisinos", "city": "sao_leopoldo", "name": "Estação Unisinos", "place": "Acesso à Unisinos", "xM": 1498, "zM": -3124 },
+    { "id": "sao_leopoldo", "city": "sao_leopoldo", "name": "Estação São Leopoldo", "place": "Museu do Trem", "xM": 1440, "zM": -5119 },
+    { "id": "imigrante", "city": "sao_leopoldo", "name": "Parada do Imigrante", "place": "Praça do Imigrante", "xM": 806, "zM": -6088 },
+    { "id": "rio_dos_sinos", "city": "sao_leopoldo", "name": "Estação Rio dos Sinos", "place": "Rio dos Sinos", "xM": 1049, "zM": -7323 },
+    { "id": "santo_afonso", "city": "sao_leopoldo", "name": "Estação Santo Afonso", "place": "Santo Afonso", "xM": 1513, "zM": -9463 },
+    { "id": "scharlau", "city": "sao_leopoldo", "name": "Parada Scharlau", "place": "Praça Roque Scherer", "xM": -163, "zM": -9041 },
+    { "id": "feitoria", "city": "sao_leopoldo", "name": "Parada Feitoria", "place": "Museu Casa do Imigrante", "xM": 4697, "zM": -6423 },
+    { "id": "ouro_verde", "city": "portao", "name": "Parada Ouro Verde", "place": "Praça do Ouro Verde", "xM": -4291, "zM": -12556 },
+    { "id": "chafariz", "city": "portao", "name": "Parada do Chafariz", "place": "Praça Armando Mattes", "xM": -7532, "zM": -13565 },
+    { "id": "estacao_portao", "city": "portao", "name": "Estação Portão", "place": "Praça da Estação", "xM": -8338, "zM": -12370 },
+    { "id": "santo_expedito", "city": "portao", "name": "Parada Santo Expedito", "place": "Santuário de Santo Expedito", "xM": -10575, "zM": -21102 }
+  ]
+}

@@ -21,6 +21,7 @@ export type Params = {
 	power: number, -- força da criatura já dividida pelo controle do laço
 	drain: number, -- estamina perdida por segundo na faixa ideal
 	seed: number,
+	timeout: number?, -- sem valor, usa TIMEOUT_SECONDS
 }
 
 export type State = {
@@ -105,7 +106,7 @@ function LassoMath.Step(params: Params, state: State, dt: number, pulling: boole
 		return "snapped"
 	end
 	state.slack = if state.tension < 0.06 then state.slack + dt else 0
-	if state.slack > 2.2 or state.time > LassoMath.TIMEOUT_SECONDS then
+	if state.slack > 2.2 or state.time > (params.timeout or LassoMath.TIMEOUT_SECONDS) then
 		return "escaped"
 	end
 	return nil

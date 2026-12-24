@@ -1,5 +1,5 @@
 --!strict
--- Laço: mira, força do arremesso, disputa com reboque pelas ruas, radar e álbum.
+-- Laço: mira, força do arremesso, disputa com criaturas e jogadores, radar e álbum.
 -- Controles: botão esquerdo / R2 / botão LAÇAR (segurar e soltar); C ou direcional para cima abre o álbum.
 
 local GuiService = game:GetService("GuiService")
@@ -13,9 +13,11 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
+local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local AlbumModal = require(script.Parent:WaitForChild("AlbumModal"))
+local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
 local RunState = require(script.Parent:WaitForChild("RunState"))
@@ -30,6 +32,9 @@ local bumpRE = remotes:WaitForChild("LassoBump") :: RemoteEvent
 local resultRE = remotes:WaitForChild("LassoResult") :: RemoteEvent
 local stateURE = remotes:WaitForChild("LassoState") :: UnreliableRemoteEvent
 local announceRE = remotes:WaitForChild("CatchAnnounce") :: RemoteEvent
+local duelCastRE = remotes:WaitForChild("DuelCast") :: RemoteEvent
+local duelRE = remotes:WaitForChild("DuelEvent") :: RemoteEvent
+local duelStateURE = remotes:WaitForChild("DuelState") :: UnreliableRemoteEvent
 local albumRF = remotes:WaitForChild("AlbumGet") :: RemoteFunction
 
 local FLAT = Vector3.new(1, 0, 1)
@@ -38,12 +43,23 @@ local CAMERA_SIDE_ANGLE = math.rad(13)
 local AIM_COS = math.cos(math.rad(38))
 
 type Fight = { id: number, params: LassoMath.Params, state: LassoMath.State, lastBump: number }
+type Duel = {
+	other: Player,
+	isVictim: boolean,
+	side: RobberyRules.Side,
+	grip: number,
+	time: number,
+	seed: number,
+	startAt: number,
+}
 
 local chargeStart: number? = nil
 local castPending = 0
 local fight: Fight? = nil
 local pulling = false
+local duel: Duel? = nil
 local targetId: number? = nil
+local targetPlayer: Player? = nil
 local totalCatches = 0
 local albumReady = false
 
@@ -180,32 +196,66 @@ local function hasSight(from: Vector3, to: Vector3): boolean
 	return true
 end
 
-local function chooseTarget(root: BasePart, range: number): number?
+local function rootOf(other: Player): BasePart?
+	local character = other.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- Só quem saiu da proteção de iniciante e está fora de zona segura pode roubar
+local function canRob(): boolean
+	return player:GetAttribute("SafeZone") == nil
+		and not RobberyRules.IsProtected(player:GetAttribute("MaxSpeed"))
+		and #CargoRenderer.CargoOf(player) < RobberyRules.MAX_CARGO
+end
+
+local function chooseTarget(root: BasePart, range: number): (number?, Player?)
 	local camera = Workspace.CurrentCamera
 	if not camera then
-		return nil
+		return nil, nil
 	end
 	local look = (camera.CFrame.LookVector * FLAT)
 	look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
 	local best: number? = nil
+	local bestPlayer: Player? = nil
 	local bestScore = math.huge
+	-- Quanto menor, melhor: perto e na direção da câmera; quem já está na mira tem preferência
+	local function scoreOf(position: Vector3, isCurrent: boolean): number
+		local offset = (position - root.Position) * FLAT
+		local distance = offset.Magnitude
+		if distance > range or distance <= 0.5 then
+			return math.huge
+		end
+		local aligned = look:Dot(offset.Unit)
+		if aligned <= AIM_COS and distance >= 25 then
+			return math.huge
+		end
+		return distance * (2 - aligned) * (if isCurrent then 0.75 else 1)
+	end
 	for id, s in pairs(CreatureRenderer.All()) do
-		if s.mode ~= "fight" then
-			local offset = (s.current - root.Position) * FLAT
-			local distance = offset.Magnitude
-			if distance <= range and distance > 0.5 then
-				local aligned = look:Dot(offset.Unit)
-				if aligned > AIM_COS or distance < 25 then
-					local score = distance * (2 - aligned) * (if id == targetId then 0.75 else 1)
-					if score < bestScore and hasSight(root.Position, s.current) then
-						best = id
-						bestScore = score
-					end
+		if s.mode ~= "fight" and not (s.legend and s.mode == "idle") then
+			-- A lenda é o alvo preferido enquanto estiver acordada
+			local score = scoreOf(s.current, id == targetId) * (if s.legend then 0.3 else 1)
+			if score < bestScore and hasSight(root.Position, s.current) then
+				best = id
+				bestScore = score
+			end
+		end
+	end
+	if canRob() then
+		for _, other in ipairs(Players:GetPlayers()) do
+			local otherRoot = if other ~= player and CargoRenderer.IsRobbable(other) then rootOf(other) else nil
+			if otherRoot then
+				local score = scoreOf(otherRoot.Position, other == targetPlayer) * 0.7
+				if score < bestScore and hasSight(root.Position, otherRoot.Position) then
+					best = nil
+					bestPlayer = other
+					bestScore = score
 				end
 			end
 		end
 	end
-	return best
+	return best, bestPlayer
 end
 
 -- Contorno na criatura que receberá o arremesso
@@ -224,18 +274,20 @@ marker.Parent = Workspace:WaitForChild("IFSul_Creatures")
 local function setPulling(active: boolean)
 	if pulling ~= active then
 		pulling = active
-		if fight then
+		if fight or duel then
 			pullRE:FireServer(active)
 		end
 	end
 end
 
-local function beginFight(id: number, params: LassoMath.Params, perfect: boolean)
+local function beginFight(id: number, params: LassoMath.Params, perfect: boolean, ropeLength: number)
 	local creature = CreatureRenderer.Get(id)
 	if not creature then
 		return
 	end
 	fight = { id = id, params = params, state = LassoMath.NewState(perfect), lastBump = 0 }
+	-- Com vários laços na mesma lenda, cada jogador corre em uma faixa
+	local lane = if creature.legend then (player.UserId % 7 - 3) * 3 else 0
 	LassoHud.ShowFight(creature.species)
 	hookSound:Play()
 	if perfect then
@@ -245,7 +297,7 @@ local function beginFight(id: number, params: LassoMath.Params, perfect: boolean
 	setPulling(lassoAction:GetState() == true)
 
 	RunState.tow = {
-		speed = creature.species.flee,
+		speed = creature.speed,
 		getTarget = function(lateral: number): Vector3?
 			local s = CreatureRenderer.Get(id)
 			local current = fight
@@ -253,13 +305,13 @@ local function beginFight(id: number, params: LassoMath.Params, perfect: boolean
 				return nil
 			end
 			-- Quanto mais cansada a criatura, mais curta fica a corda
-			local rope = math.max(12, s.rope * (0.4 + 0.6 * current.state.stamina))
-			local along = math.max(0, CreatureRenderer.Traveled(s) - math.min(rope, s.rope))
+			local rope = math.max(12, ropeLength * (0.4 + 0.6 * current.state.stamina))
+			local along = math.max(0, CreatureRenderer.Traveled(s) - math.min(rope, ropeLength))
 			if along >= s.path.length - rope then
 				along = math.max(0, math.min(along, s.path.length - 12))
 			end
 			local position, direction = RoutePath.Sample(s.path, along)
-			return position + Vector3.new(-direction.Z, 0, direction.X) * lateral
+			return position + Vector3.new(-direction.Z, 0, direction.X) * (lateral + lane)
 		end,
 	}
 end
@@ -278,12 +330,20 @@ local RESULT_MESSAGES: { [string]: string } = {
 	weak = "Faltou força!",
 	strong = "Passou do ponto!",
 	gone = "Essa já foi!",
+	full = "Costas cheias! Guarde em uma zona segura.",
+	cannot = "Esse jogador está protegido.",
+	tired = "Recupere o fôlego antes de roubar de novo.",
+	busy = "Ele já está em uma disputa.",
+	asleep = "A lenda ainda dorme...",
+	wait = "Espere um instante para laçar de novo.",
+	legendover = "A lenda foi laçada!",
+	legendgone = "A lenda escapou!",
 }
 
 resultRE.OnClientEvent:Connect(function(kind: string, data: any)
 	castPending = 0
 	if kind == "hooked" then
-		beginFight(data.id, data.params, data.perfect)
+		beginFight(data.id, data.params, data.perfect, data.rope)
 		return
 	end
 	if fight then
@@ -320,33 +380,118 @@ announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: nu
 	end
 end)
 
+-- ===================== Roubo =====================
+
+local function beginDuel(data: any)
+	local other = Players:GetPlayerByUserId(data.other)
+	if not other then
+		return
+	end
+	local isVictim = data.role == "victim"
+	local reach = math.clamp(data.rope, 12, 60)
+	chargeStart = nil
+	LassoHud.SetCharge(nil)
+	castPending = 0
+	duel = {
+		other = other,
+		isVictim = isVictim,
+		side = { tension = 0.35, stun = 0, pulling = false },
+		grip = RobberyRules.START_GRIP,
+		time = 0,
+		seed = 0,
+		startAt = os.clock() + LassoMath.THROW_SECONDS,
+	}
+	local species = CreatureCatalog.Get(data.species)
+	local name = if species then species.name else "captura"
+	LassoHud.ShowDuel(
+		if isVictim
+			then string.format("%s quer roubar %s!", other.DisplayName, name)
+			else string.format("Roubando %s de %s", name, other.DisplayName),
+		if isVictim then LassoHud.Colors.Bad else LassoHud.Colors.Warn
+	)
+	hookSound:Play()
+	pulling = false
+	setPulling(lassoAction:GetState() == true)
+	if isVictim then
+		bumpSound:Play()
+		return -- a vítima continua livre para correr até uma zona segura
+	end
+	RunState.tow = {
+		speed = math.clamp(tonumber(other:GetAttribute("MaxSpeed")) or 0, RobberyRules.CHASE_MIN, RobberyRules.CHASE_MAX),
+		getTarget = function(lateral: number): Vector3?
+			local otherRoot = rootOf(other)
+			local root = currentRoot()
+			if not otherRoot or not root then
+				return nil
+			end
+			local offset = (root.Position - otherRoot.Position) * FLAT
+			local direction = if offset.Magnitude > 0.5 then offset.Unit else Vector3.new(0, 0, 1)
+			return otherRoot.Position
+				+ direction * math.min(offset.Magnitude, reach)
+				+ Vector3.new(direction.Z, 0, -direction.X) * lateral
+		end,
+	}
+end
+
+duelRE.OnClientEvent:Connect(function(kind: string, data: any)
+	if kind == "start" then
+		beginDuel(data)
+	elseif duel then
+		duel = nil
+		pulling = false
+		RunState.tow = nil
+		LassoHud.ShowDuel(nil)
+	end
+end)
+
+duelStateURE.OnClientEvent:Connect(function(grip: number, tension: number, stun: number, t: number, seed: number)
+	local current = duel
+	if current then
+		current.grip = grip
+		current.side.tension += (tension - current.side.tension) * 0.25
+		current.side.stun = stun
+		current.time = t
+		current.seed = seed
+	end
+end)
+
 lassoAction.Pressed:Connect(function()
-	if fight then
+	if fight or duel then
 		setPulling(true)
 		return
 	end
-	if chargeStart or os.clock() < castPending or album.IsVisible() or pointerOverButton() or not targetId then
+	if chargeStart or os.clock() < castPending or album.IsVisible() or pointerOverButton() or not (targetId or targetPlayer) then
 		return
 	end
 	local character = player.Character
 	if character and character:FindFirstChildOfClass("Tool") then
 		return
 	end
+	local target = if targetId then CreatureRenderer.Get(targetId) else nil
+	if target and not target.legend and #CargoRenderer.CargoOf(player) >= RobberyRules.MAX_CARGO then
+		LassoHud.Toast(RESULT_MESSAGES.full, LassoHud.Colors.Warn, 2)
+		return
+	end
 	chargeStart = os.clock()
 end)
 
 lassoAction.Released:Connect(function()
-	if fight then
+	if fight or duel then
 		setPulling(false)
 		return
 	end
 	local started = chargeStart
 	chargeStart = nil
 	LassoHud.SetCharge(nil)
-	if started and targetId then
+	if started and (targetId or targetPlayer) then
 		castPending = os.clock() + 1
 		throwSound:Play()
-		castRE:FireServer(targetId, LassoMath.ChargePower(os.clock() - started))
+		local power = LassoMath.ChargePower(os.clock() - started)
+		if targetPlayer then
+			duelCastRE:FireServer(targetPlayer.UserId, power)
+		else
+			castRE:FireServer(targetId, power)
+		end
 	end
 end)
 
@@ -381,33 +526,55 @@ local function updateRadar(root: BasePart)
 	if not camera then
 		return
 	end
-	local best = nil
 	local bestScore = math.huge
+	local position: Vector3? = nil
+	local title, rarity, detail = "", "Comum", ""
 	for _, s in pairs(CreatureRenderer.All()) do
-		if s.mode ~= "fight" then
+		if s.mode ~= "fight" and not s.legend then -- a lenda tem painel próprio
 			local distance = ((s.current - root.Position) * FLAT).Magnitude
 			if distance < RADAR_RADIUS then
 				-- Raridade alta compensa a distância
 				local score = distance / CreatureCatalog.RarityRank[s.species.rarity] ^ 1.6
 				if score < bestScore then
-					best = s
 					bestScore = score
+					position = s.current
+					title, rarity, detail = s.species.name, s.species.rarity, s.species.rarity
 				end
 			end
 		end
 	end
-	if not best then
+	if canRob() then
+		for _, other in ipairs(Players:GetPlayers()) do
+			local otherRoot = if other ~= player and CargoRenderer.IsRobbable(other) then rootOf(other) else nil
+			local species = CargoRenderer.Best(other)
+			if otherRoot and species then
+				local rank = CreatureCatalog.RarityRank[species.rarity]
+				local distance = ((otherRoot.Position - root.Position) * FLAT).Magnitude
+				-- Quem roubou de você aparece sempre, para dar o troco
+				local isThief = other:GetAttribute("WantedBy") == player.UserId
+				if isThief or distance < RobberyRules.VISIBLE_RADIUS[rank] then
+					local score = if isThief then -1 else distance / (rank + 1) ^ 1.6
+					if score < bestScore then
+						bestScore = score
+						position = otherRoot.Position
+						title = (if isThief then "Ladrão: " else "Roube: ") .. other.DisplayName
+						rarity, detail = species.rarity, species.name
+					end
+				end
+			end
+		end
+	end
+	if not position then
 		LassoHud.SetRadar(nil)
 		return
 	end
 	lastCreatureSeen = os.clock()
-	local offset = (best.current - root.Position) * FLAT
+	local offset = (position - root.Position) * FLAT
 	local localOffset = camera.CFrame:VectorToObjectSpace(offset)
-	local meters = offset.Magnitude * Config.METERS_PER_STUD
 	LassoHud.SetRadar(
-		best.species.name,
-		best.species.rarity,
-		string.format("%s  •  %d m", best.species.rarity, math.round(meters)),
+		title,
+		rarity,
+		string.format("%s  •  %d m", detail, math.round(offset.Magnitude * Config.METERS_PER_STUD)),
 		math.atan2(localOffset.X, -localOffset.Z)
 	)
 end
@@ -419,6 +586,8 @@ local function updateHint()
 		LassoHud.SetHint("")
 	elseif chargeStart then
 		LassoHud.SetHint("")
+	elseif player:GetAttribute("Cargo") ~= nil and player:GetAttribute("SafeZone") == nil then
+		LassoHud.SetHint("Siga a seta verde e guarde a captura!")
 	elseif targetId then
 		LassoHud.SetHint(
 			if UserInputService.TouchEnabled and not UserInputService.MouseEnabled
@@ -473,6 +642,32 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 		LassoHud.SetRadar(nil)
 		marker.Enabled = false
 		targetId = nil
+		targetPlayer = nil
+		return
+	end
+
+	local match = duel
+	if match then
+		local otherRoot = rootOf(match.other)
+		if otherRoot and not match.isVictim then
+			followCreature(root, otherRoot.Position, dt)
+		end
+		if now >= match.startAt then
+			match.side.pulling = pulling
+			match.time += dt
+			RobberyRules.StepSide(match.side, match.seed, match.time, math.min(dt, 0.1))
+		end
+		LassoHud.UpdateDuel(
+			if match.isVictim then 1 - match.grip else match.grip,
+			match.side.tension,
+			match.side.stun > 0,
+			pulling,
+			match.isVictim
+		)
+		LassoHud.SetRadar(nil)
+		marker.Enabled = false
+		targetId = nil
+		targetPlayer = nil
 		return
 	end
 
@@ -480,7 +675,7 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 	if now >= nextScan then
 		nextScan = now + 0.12
 		if not chargeStart then
-			targetId = chooseTarget(root, lasso.range)
+			targetId, targetPlayer = chooseTarget(root, lasso.range)
 		end
 		updateRadar(root)
 		updateHint()
@@ -490,17 +685,17 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 		target = nil
 		targetId = nil
 	end
-	marker.Enabled = target ~= nil and target.rig ~= nil
-	if target and target.rig then
-		marker.Adornee = target.rig.model
-	end
+	local prey = if targetPlayer then rootOf(targetPlayer) else nil
+	local adornee: Instance? = if prey then prey.Parent elseif target and target.rig then target.rig.model else nil
+	marker.Enabled = adornee ~= nil
+	marker.Adornee = adornee
 
 	local started = chargeStart
 	if started then
-		local distance = if target then ((target.current - root.Position) * FLAT).Magnitude else 0
+		local position = if prey then prey.Position elseif target then target.current else nil
 		LassoHud.SetCharge(
 			LassoMath.ChargePower(now - started),
-			if target then LassoMath.TargetPower(distance, lasso.range) else nil
+			if position then LassoMath.TargetPower(((position - root.Position) * FLAT).Magnitude, lasso.range) else nil
 		)
 	end
 end)
