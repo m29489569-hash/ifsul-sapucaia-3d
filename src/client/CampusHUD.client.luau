@@ -1068,6 +1068,44 @@ task.spawn(function()
 	end
 end)
 
+-- Janela aberta esconde os painéis do jogo; uma disputa fecha as janelas para o jogador reagir
+local function anyWindow(): boolean
+	for _, child in screenGui:GetChildren() do
+		if child:IsA("GuiObject") and child.Visible and string.find(child.Name, "Backdrop$") then
+			return true
+		end
+	end
+	return false
+end
+local function syncWindows()
+	local open = anyWindow()
+	if open and player:GetAttribute("Lassoing") then
+		for _, child in screenGui:GetChildren() do
+			if child:IsA("GuiObject") and string.find(child.Name, "Backdrop$") then
+				child.Visible = false
+			end
+		end
+		return
+	end
+	for _, name in ipairs({ "LacoHUD", "LacoWorldHUD", "LacoSpeedHUD" }) do
+		local gui = playerGui:FindFirstChild(name)
+		if gui and gui:IsA("ScreenGui") then
+			gui.Enabled = not open
+		end
+	end
+	topLeftHud.Visible = not open
+end
+local function watchWindow(child: Instance)
+	if child:IsA("GuiObject") and string.find(child.Name, "Backdrop$") then
+		child:GetPropertyChangedSignal("Visible"):Connect(syncWindows)
+	end
+end
+for _, child in screenGui:GetChildren() do
+	watchWindow(child)
+end
+screenGui.ChildAdded:Connect(watchWindow)
+player:GetAttributeChangedSignal("Lassoing"):Connect(syncWindows)
+
 -- Atalhos de teclado
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if input.KeyCode == Enum.KeyCode.Escape then

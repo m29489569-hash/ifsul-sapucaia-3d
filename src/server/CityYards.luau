@@ -409,6 +409,19 @@ local function dressYard(house: CityBuildingKit.House, grid: Grid, block: MakeBl
 	CityYards.AddObstacle(grid, center.X, center.Z, width, front - back, yaw)
 end
 
+-- Há um muro sobre este ponto (árvores do tile são plantadas antes de existir a divisa).
+function CityYards.HitsWall(grid: Grid, x: number, z: number, margin: number): boolean
+	for _, o in grid[cellKey(math.floor(x / CELL), math.floor(z / CELL))] or {} do
+		if o.kind == "wall" then
+			local dx, dz = x - o.cx, z - o.cz
+			if math.abs(dx * o.cos - dz * o.sin) <= o.hx + margin and math.abs(dx * o.sin + dz * o.cos) <= o.hz + margin then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function CityYards.Build(
 	houses: { CityBuildingKit.House },
 	grid: Grid,

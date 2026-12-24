@@ -75,7 +75,10 @@ local function buildStation(station: SafeZones.Station, parent: Instance)
 	local pane = block(Vector3.new(L - 5, 7.5, 0.3), Vector3.new(0, 5.5, D / 2 - 1.4), glass, Enum.Material.Glass, true)
 	pane.Transparency = 0.55
 	block(Vector3.new(L + 2, 0.9, D), Vector3.new(0, 12.9, -0.4), Color3.fromRGB(238, 240, 240), Enum.Material.SmoothPlastic, true)
-	block(Vector3.new(L + 2.4, 0.35, D + 0.4), Vector3.new(0, 12.4, -0.4), GREEN, Enum.Material.Neon, false)
+	-- Filete só nas bordas: uma chapa inteira de néon tomava a tela de quem está debaixo do abrigo
+	for _, side in ipairs({ -1, 1 }) do
+		block(Vector3.new(L + 2.4, 0.4, 0.3), Vector3.new(0, 12.9, -0.4 + side * (D / 2 + 0.15)), GREEN, Enum.Material.Neon, false)
+	end
 	for _, x in ipairs({ -9, 9 }) do
 		block(Vector3.new(11, 0.5, 2.4), Vector3.new(x, 2.4, D / 2 - 3.2), Color3.fromRGB(150, 98, 56), Enum.Material.Wood, true)
 		block(Vector3.new(9, 1.8, 0.6), Vector3.new(x, 1.3, D / 2 - 3.2), DARK, Enum.Material.Metal, true)

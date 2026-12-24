@@ -17,7 +17,9 @@ local Gps = require(script.Parent:WaitForChild("Gps"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
 
 local player = Players.LocalPlayer
-local noticeRE = IFSulFolder:WaitForChild("Remotes"):WaitForChild("WorldNotice") :: RemoteEvent
+local remotes = IFSulFolder:WaitForChild("Remotes")
+local noticeRE = remotes:WaitForChild("WorldNotice") :: RemoteEvent
+local announceRE = remotes:WaitForChild("CatchAnnounce") :: RemoteEvent
 
 local FLAT = Vector3.new(1, 0, 1)
 local DARK = Color3.fromRGB(16, 22, 28)
@@ -106,10 +108,15 @@ local function newPanel(name: string, order: number): Panel
 	return { frame = frame, arrow = arrow, title = title, info = info, stroke = stroke, bar = bar }
 end
 
-local zonePanel = newPanel("Zone", 1)
-local legendPanel = newPanel("Legend", 2)
-local cargoPanel = newPanel("Cargo", 3)
-local gpsPanel = newPanel("Gps", 4)
+local legendPanel = newPanel("Legend", 1)
+local cargoPanel = newPanel("Cargo", 2)
+local newsPanel = newPanel("News", 3)
+local zonePanel = newPanel("Zone", 4)
+local gpsPanel = newPanel("Gps", 5)
+newsPanel.arrow.Text = "!"
+-- Em telas baixas só cabem três painéis acima do direcional: ficam os primeiros desta lista
+local PRIORITY = { legendPanel, cargoPanel, newsPanel, gpsPanel, zonePanel }
+local maxPanels = #PRIORITY
 zonePanel.arrow.Text = "S"
 
 local function show(panel: Panel, title: string, info: string, color: Color3)
@@ -126,6 +133,7 @@ local function fit()
 	local short = size.Y < 480
 	columnScale.Scale = if short then 0.78 else 1
 	column.Position = UDim2.fromOffset(16, if short then 54 else 70)
+	maxPanels = if short then 3 else #PRIORITY
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()
@@ -230,6 +238,20 @@ Workspace:GetAttributeChangedSignal("LegendPhase"):Connect(function()
 	end
 end)
 
+local newsUntil = 0
+announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: number)
+	local species = CreatureCatalog.Get(speciesId)
+	if species then
+		show(
+			newsPanel,
+			who .. " laçou",
+			string.format("%s  •  %s", species.name, CreatureCatalog.FormatMass(kg)),
+			CreatureCatalog.RarityColors[species.rarity]
+		)
+		newsUntil = os.clock() + 6
+	end
+end)
+
 -- ===================== Atualização =====================
 
 local function distanceText(studs: number): string
@@ -318,6 +340,17 @@ local function refresh(root: BasePart)
 		legendPanel.bar.Size = UDim2.new(ratio, -24 * ratio, 0, 3)
 	else
 		legendPanel.frame.Visible = false
+	end
+
+	if os.clock() > newsUntil then
+		newsPanel.frame.Visible = false
+	end
+	local shown = 0
+	for _, panel in ipairs(PRIORITY) do
+		if panel.frame.Visible then
+			shown += 1
+			panel.frame.Visible = shown <= maxPanels
+		end
 	end
 end
 

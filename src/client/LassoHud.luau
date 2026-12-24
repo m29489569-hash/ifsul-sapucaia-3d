@@ -172,6 +172,7 @@ local fightScale = Instance.new("UIScale")
 fightScale.Parent = fight
 local fightName = label(fight, UDim2.new(1, -24, 0, 20), UDim2.fromOffset(12, 8), 16, Enum.Font.GothamBlack)
 fightName.TextXAlignment = Enum.TextXAlignment.Left
+fightName.TextTruncate = Enum.TextTruncate.AtEnd
 local staminaBack = frame(fight, UDim2.new(1, -24, 0, 10), UDim2.fromOffset(12, 32), Color3.fromRGB(44, 54, 66))
 corner(staminaBack, 5)
 local staminaFill = frame(staminaBack, UDim2.fromScale(1, 1), UDim2.new(), BLUE)
@@ -265,7 +266,35 @@ local toast = label(gui, UDim2.new(1, -40, 0, 30), UDim2.new(0.5, 0, 0.32, 0), 2
 toast.AnchorPoint = Vector2.new(0.5, 0.5)
 toast.TextTransparency = 1
 toast.TextStrokeTransparency = 1
+toast.ZIndex = 5
+toast.TextWrapped = true
 local toastToken = 0
+
+-- Aviso e card de captura dividem o centro da tela: com o card aberto, o aviso vai para baixo dele.
+-- Em telas baixas os dois ficam à direita da coluna de painéis e à esquerda do botão LAÇAR.
+local PANELS_RIGHT = 232
+local catchCard: Frame? = nil
+local function cardScale(): number
+	local size = gui.AbsoluteSize
+	return if size.Y < 480 then math.min(0.68, (size.X - 222 - PANELS_RIGHT) / 306) else 1
+end
+local function placeOverlays()
+	local size = gui.AbsoluteSize
+	local short = size.Y < 480
+	local centerX = if short then (PANELS_RIGHT + size.X - 10) * 0.5 else size.X * 0.5
+	local y = if short then 118 else size.Y * 0.32
+	local card = catchCard
+	if card then
+		local half = 123 * cardScale()
+		local cardX = if short then (PANELS_RIGHT + size.X - 222) * 0.5 else size.X * 0.5
+		local cardY = if short then 62 + half else size.Y * 0.46
+		card.Position = UDim2.fromOffset(cardX, cardY)
+		centerX = cardX
+		y = cardY + half + (if short then 22 else 24)
+	end
+	toast.Position = UDim2.fromOffset(centerX, y)
+	toast.Size = UDim2.fromOffset(if not short then size.X - 40 elseif card then size.X - PANELS_RIGHT - 230 else size.X - PANELS_RIGHT - 20, if short then 40 else 30)
+end
 
 function LassoHud.Toast(message: string, color: Color3?, seconds: number?)
 	toastToken += 1
@@ -281,33 +310,9 @@ function LassoHud.Toast(message: string, color: Color3?, seconds: number?)
 	end)
 end
 
-local announce = label(gui, UDim2.fromOffset(420, 24), UDim2.new(0, 16, 1, -120), 15, Enum.Font.GothamBold)
-announce.AnchorPoint = Vector2.new(0, 1)
-announce.TextXAlignment = Enum.TextXAlignment.Left
-announce.TextWrapped = true
-announce.AutomaticSize = Enum.AutomaticSize.Y
-announce.TextTransparency = 1
-announce.TextStrokeTransparency = 1
-local announceToken = 0
-
-function LassoHud.Announce(message: string, color: Color3)
-	announceToken += 1
-	local token = announceToken
-	announce.Text = message
-	announce.TextColor3 = color
-	announce.TextTransparency = 0
-	announce.TextStrokeTransparency = 0.3
-	task.delay(6, function()
-		if token == announceToken then
-			TweenService:Create(announce, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-		end
-	end)
-end
-
 -- ===================== Tela de captura =====================
 
 local catchToken = 0
-local catchCard: Frame? = nil
 
 function LassoHud.ShowCatch(data: any)
 	local species = CreatureCatalog.Get(data.species)
@@ -331,6 +336,9 @@ function LassoHud.ShowCatch(data: any)
 	scale.Scale = 0.5
 	scale.Parent = card
 	catchCard = card
+	local fullScale = cardScale()
+	placeOverlays()
+	hint.Visible = false
 
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Size = UDim2.new(1, -20, 0, 122)
@@ -368,7 +376,7 @@ function LassoHud.ShowCatch(data: any)
 		extra.TextColor3 = Config.Colors.TextPrimary
 	end
 
-	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fullScale }):Play()
 	task.spawn(function()
 		local start = os.clock()
 		while token == catchToken and os.clock() - start < 3.4 do
@@ -382,6 +390,8 @@ function LassoHud.ShowCatch(data: any)
 			if token == catchToken then
 				card:Destroy()
 				catchCard = nil
+				hint.Visible = not fight.Visible
+				placeOverlays()
 			end
 		end
 	end)
@@ -407,11 +417,16 @@ local function fit()
 	hint.TextXAlignment = if corner then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
 	hint.Position = if corner then UDim2.new(1, -14, 0, 56) else UDim2.new(0.5, 0, 0, if narrow then 112 else 66)
 	hint.TextSize = if short then 14 else 17
-	fight.Position = UDim2.new(0.5, 0, 0, if short then 50 elseif narrow then 64 else 70)
+	-- No celular o painel de disputa ocupa o lugar do radar, longe dos painéis e dos botões da esquerda
+	fight.AnchorPoint = Vector2.new(if short then 1 else 0.5, 0)
+	fight.Position = if short then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 64 else 70)
 	fightScale.Scale = math.min(1, (size.X - 24) / 400, if short then 0.78 else 1)
+	charge.Size = UDim2.fromOffset(math.clamp(size.X * 0.32, 190, 300), 24)
 	charge.Position = UDim2.new(0.5, 0, 1, if short then -92 else -128)
-	announce.Size = UDim2.fromOffset(math.min(420, size.X * 0.42), 24)
-	announce.Position = if UserInputService.TouchEnabled then UDim2.new(0, 16, 0.5, 0) else UDim2.new(0, 16, 1, -30)
+	-- O botão de pular dos tablets é maior: o de laçar fica ao lado dele
+	lassoButton.Position = if math.min(size.X, size.Y) > 500 then UDim2.new(1, -186, 1, -96) else UDim2.new(1, -120, 1, -96)
+	toast.TextSize = if short then 16 else 22
+	placeOverlays()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()

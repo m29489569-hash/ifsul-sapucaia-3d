@@ -17,6 +17,9 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local FLAT = Vector3.new(1, 0, 1)
 
+-- A corrida e os painéis precisam de tela larga
+playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
 -- ===================== Entrada =====================
 
 local inputContext = Instance.new("InputContext")
@@ -166,6 +169,18 @@ offlineLabel.TextStrokeTransparency = 0.5
 offlineLabel.Text = "O progresso desta sessão não será salvo"
 offlineLabel.Visible = false
 offlineLabel.Parent = gui
+-- No celular o canto direito é do botão de pular: o aviso fica ao lado do velocímetro
+local function fitOffline()
+	local short = gui.AbsoluteSize.Y < 480
+	offlineLabel.AnchorPoint = Vector2.new(if short then 0 else 1, 1)
+	offlineLabel.Position = if short then UDim2.new(0.5, 104, 1, -6) else UDim2.new(1, -12, 1, -8)
+	offlineLabel.Size = UDim2.fromOffset(if short then 150 else 330, if short then 26 else 18)
+	offlineLabel.TextSize = if short then 10 else 13
+	offlineLabel.TextWrapped = short
+	offlineLabel.TextXAlignment = if short then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitOffline)
+fitOffline()
 local function refreshDataStatus()
 	offlineLabel.Visible = player:GetAttribute("DataStatus") == "offline"
 end

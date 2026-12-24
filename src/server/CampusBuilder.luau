@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local EntranceEnhancer = require(script.Parent.EntranceEnhancer)
 local InteriorEnhancer = require(script.Parent.InteriorEnhancer)
+local SurfaceFix = require(script.Parent.SurfaceFix)
 
 local CampusBuilder = {}
 
@@ -244,6 +245,7 @@ function CampusBuilder.BuildFromBase64(b64Payload: string, removeBaseplate: bool
 
 	EntranceEnhancer.Apply(root)
 	InteriorEnhancer.Apply(root)
+	SurfaceFix.Apply(root)
 
 	return N, L, K
 end

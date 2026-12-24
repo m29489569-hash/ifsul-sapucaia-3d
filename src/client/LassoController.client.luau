@@ -31,7 +31,6 @@ local pullRE = remotes:WaitForChild("LassoPull") :: RemoteEvent
 local bumpRE = remotes:WaitForChild("LassoBump") :: RemoteEvent
 local resultRE = remotes:WaitForChild("LassoResult") :: RemoteEvent
 local stateURE = remotes:WaitForChild("LassoState") :: UnreliableRemoteEvent
-local announceRE = remotes:WaitForChild("CatchAnnounce") :: RemoteEvent
 local duelCastRE = remotes:WaitForChild("DuelCast") :: RemoteEvent
 local duelRE = remotes:WaitForChild("DuelEvent") :: RemoteEvent
 local duelStateURE = remotes:WaitForChild("DuelState") :: UnreliableRemoteEvent
@@ -367,16 +366,6 @@ stateURE.OnClientEvent:Connect(function(tension: number, stamina: number, t: num
 		current.state.tension += (tension - current.state.tension) * 0.2
 		current.state.stamina += (stamina - current.state.stamina) * 0.3
 		current.state.time += (t - current.state.time) * 0.2
-	end
-end)
-
-announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: number)
-	local species = CreatureCatalog.Get(speciesId)
-	if species then
-		LassoHud.Announce(
-			string.format("%s laçou %s (%s)!", who, species.name, CreatureCatalog.FormatMass(kg)),
-			CreatureCatalog.RarityColors[species.rarity]
-		)
 	end
 end)
 

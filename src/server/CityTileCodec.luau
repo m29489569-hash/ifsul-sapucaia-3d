@@ -1320,6 +1320,7 @@ function CityTileCodec.DecodeAndBuildTile(
 	local recolor: { [number]: Color3 } = {}
 	local houses: { CityBuildingKit.House } = {}
 	local yardGrid: CityYards.Grid = {}
+	local plantedTrees: { { model: Model, x: number, z: number } } = {}
 	if hasKit then
 		CityYards.AddCampus(yardGrid)
 	end
@@ -1555,6 +1556,7 @@ function CityTileCodec.DecodeAndBuildTile(
 					local tree = acquireProp(tmpl, scaleChoice.factor, scaleChoice.tag)
 					tree:PivotTo(CFrame.new(px, baseY, pz) * CFrame.Angles(0, treeYaw, 0))
 					table.insert(pendingByCat[CAT_GROUND], tree)
+					table.insert(plantedTrees, { model = tree, x = px, z = pz })
 
 					if isStreetTree then
 						table.insert(occupiedSidewalkPts, { x = px, z = pz })
@@ -1693,6 +1695,17 @@ function CityTileCodec.DecodeAndBuildTile(
 		table.clear(yardMeshes)
 		checkYield(counter, batchLimit, pendingByCat, catFolders)
 	end)
+	for _, tree in plantedTrees do
+		if CityYards.HitsWall(yardGrid, tree.x, tree.z, 0.9) then
+			-- ainda pode estar na fila de entrega: sai dela antes de ser destruída
+			local queue = pendingByCat[CAT_GROUND]
+			local at = table.find(queue, tree.model)
+			if at then
+				table.remove(queue, at)
+			end
+			tree.model:Destroy()
+		end
+	end
 
 	-- Passo 1B: decodifica grafo viário IFC3 (se presente) sob o mesmo orçamento de frame
 	local roadGraph: TileRoadGraph? = nil

@@ -207,6 +207,80 @@ def _decompose_footprint(poly: Polygon, min_area_m2: float = 14.0, depth: int = 
     return out[:4]
 
 
+# Folga entre predios vizinhos: cabe o beiral, a platibanda e o rodape dos dois lados
+NEIGHBOR_GAP_M = 0.26
+SAME_BUILDING_GAP_M = 0.02
+
+
+def _separate_boxes(pending: list[tuple[dict[str, Any], float, list[OrientedBox]]], stats: dict[str, int]) -> None:
+    """Recorta (ou descarta) caixas que atravessam outra maior. Altera as listas de `pending` no lugar."""
+    owners: list[int] = []
+    boxes: list[OrientedBox] = []
+    for owner, (_, _, group) in enumerate(pending):
+        for b in group:
+            owners.append(owner)
+            boxes.append(b)
+    if not boxes:
+        return
+
+    polys = [obb_world_polygon(b) for b in boxes]
+    grown = [obb_world_polygon(b, margin_m=NEIGHBOR_GAP_M) for b in boxes]
+    left, right = STRtree(polys).query(grown, predicate="intersects")
+    neighbors: dict[int, set[int]] = {}
+    for i, j in zip(left.tolist(), right.tolist()):
+        if i != j:
+            neighbors.setdefault(i, set()).add(j)
+            neighbors.setdefault(j, set()).add(i)
+
+    placed: set[int] = set()
+    dropped: set[int] = set()
+    order = sorted(neighbors, key=lambda i: (-boxes[i].width_u * boxes[i].depth_v, i))
+    for i in order:
+        original_area = boxes[i].width_u * boxes[i].depth_v
+        for j in sorted(neighbors[i] & placed):
+            b = boxes[i]
+            gap = SAME_BUILDING_GAP_M if owners[i] == owners[j] else NEIGHBOR_GAP_M
+            hit = obb_world_polygon(boxes[j], margin_m=gap).intersection(obb_world_polygon(b))
+            if hit.is_empty or hit.area < 1e-3:
+                continue
+            ux, uz = math.cos(b.yaw_u), -math.sin(b.yaw_u)
+            vx, vz = math.sin(b.yaw_u), math.cos(b.yaw_u)
+            pts = shapely.get_coordinates(hit)
+            us = [(x - b.cx) * ux + (z - b.cz) * uz for x, z in pts]
+            vs = [(x - b.cx) * vx + (z - b.cz) * vz for x, z in pts]
+            hu, hv = b.width_u * 0.5, b.depth_v * 0.5
+            # As quatro formas de recuar uma face ate sair do vizinho; fica a que preserva mais area
+            options = [
+                (-hu, min(us), -hv, hv),
+                (max(us), hu, -hv, hv),
+                (-hu, hu, -hv, min(vs)),
+                (-hu, hu, max(vs), hv),
+            ]
+            u0, u1, v0, v1 = max(options, key=lambda o: max(0.0, o[1] - o[0]) * max(0.0, o[3] - o[2]))
+            width, depth = u1 - u0, v1 - v0
+            if width < 2.2 or depth < 2.2 or width * depth < original_area * 0.35:
+                dropped.add(i)
+                break
+            cu, cv = (u0 + u1) * 0.5, (v0 + v1) * 0.5
+            boxes[i] = OrientedBox(
+                cx=b.cx + ux * cu + vx * cv,
+                cz=b.cz + uz * cu + vz * cv,
+                width_u=width,
+                depth_v=depth,
+                yaw_u=b.yaw_u,
+            )
+            stats["trimmed_overlaps"] += 1
+        if i not in dropped:
+            placed.add(i)
+    stats["dropped_overlaps"] += len(dropped)
+
+    cursor = 0
+    for _, _, group in pending:
+        count = len(group)
+        group[:] = [boxes[i] for i in range(cursor, cursor + count) if i not in dropped]
+        cursor += count
+
+
 def _estimate_height_and_kind(
     rec: dict[str, Any],
     area_m2: float,
@@ -271,7 +345,11 @@ def build_buildings(
         "post_filter_dropped": 0,
         "kept_buildings": 0,
         "building_parts": 0,
+        "trimmed_overlaps": 0,
+        "dropped_overlaps": 0,
     }
+    # (registro, area do footprint, caixas) de cada predio aprovado, antes de separar os vizinhos
+    pending: list[tuple[dict[str, Any], float, list[OrientedBox]]] = []
 
     campus_guard = campus_poly.buffer(2.5)
     shapely.prepare(boundary_xz)
@@ -373,10 +451,17 @@ def build_buildings(
             if not raw_boxes:
                 stats["dropped_small"] += 1
             continue
+        pending.append((rec, geom.area, valid_boxes))
 
+    _separate_boxes(pending, stats)
+
+    for rec, footprint_area, valid_boxes in pending:
+        if not valid_boxes:
+            continue
+        bid = rec["id"]
         seed = _stable_hash(bid)
         h_ov = height_overrides.get(bid)
-        height_m, kind = _estimate_height_and_kind(rec, geom.area, seed, h_ov)
+        height_m, kind = _estimate_height_and_kind(rec, footprint_area, seed, h_ov)
 
         mat_roll = (seed >> 4) % 20
         if kind == "warehouse":

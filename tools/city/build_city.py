@@ -340,10 +340,17 @@ def run_build(
 
     # Agrupa por tile (tx, tz)
     buckets: dict[tuple[int, int], list[TilePart]] = {}
+    building_key: tuple[int, int] | None = None
     for p in all_parts:
         px_m = p.px_studs / STUDS_PER_METER
         pz_m = p.pz_studs / STUDS_PER_METER
         key = (_tile_index(px_m, tile_size_m), _tile_index(pz_m, tile_size_m))
+        # Janelas, telhado e rodape seguem a parede (sempre a primeira peca do predio): separados em
+        # tiles diferentes, o acabamento feito no jogo nao os reconheceria
+        if p.category == CAT_BUILDINGS:
+            if p.flags & FLAG_COLLIDE or building_key is None:
+                building_key = key
+            key = building_key
         buckets.setdefault(key, []).append(p)
 
     # Garante tiles de grama cobrindo todo o limite da cidade (pulando tiles cuja grama ja veio de cidades vizinhas)

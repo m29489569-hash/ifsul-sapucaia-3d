@@ -151,6 +151,54 @@ local function ensureInitialized()
 	end
 end
 
+-- Cada tile monta os muros sem conhecer os prédios do vizinho: na divisa, tira o muro que ficou
+-- atravessado em um prédio do outro tile.
+local BORDER = 60
+local WALL_THICKNESS = 1
+
+local function isWall(part: BasePart): boolean
+	return part.Size.Y > 2 and math.min(part.Size.X, part.Size.Z) < WALL_THICKNESS
+end
+
+local function clipBorderWalls(model: Model)
+	local buildings = model:FindFirstChild("Buildings")
+	if not buildings or not model.Parent then
+		return
+	end
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { model.Parent.Parent :: Instance }
+	local tile = TILE_SIZE_M * Config.STUDS_PER_METER
+	local checked = 0
+	for _, part in buildings:GetChildren() do
+		if not (part:IsA("Part") and part.CanCollide) then
+			continue
+		end
+		local ex, ez = part.Position.X % tile, part.Position.Z % tile
+		if math.min(ex, tile - ex, ez, tile - ez) > BORDER then
+			continue
+		end
+		local wall = isWall(part)
+		-- menor que a peça: encostar não conta como atravessar
+		local size = Vector3.new(math.max(0.2, part.Size.X - 3), 1, math.max(0.2, part.Size.Z - (if wall then 0.4 else 3)))
+		for _, other in workspace:GetPartBoundsInBox(CFrame.new(0, 1.5 - part.Position.Y, 0) * part.CFrame, size, params) do
+			local folder = other.Parent
+			if folder and folder.Name == "Buildings" and folder ~= buildings and other:IsA("Part") and other.CanCollide then
+				if wall and not isWall(other) and other.Size.Y > 3 then
+					part:Destroy()
+					break
+				elseif not wall and part.Size.Y > 3 and isWall(other) then
+					other:Destroy()
+				end
+			end
+		end
+		checked += 1
+		if checked % 60 == 0 then
+			task.wait()
+		end
+	end
+end
+
 local function loadSingleTile(entry: CityEntry, meta: TileMeta, budget: CityTileCodec.YieldBudget): Model?
 	if entry.loaded[meta.key] then
 		return entry.loaded[meta.key]
@@ -177,6 +225,7 @@ local function loadSingleTile(entry: CityEntry, meta: TileMeta, budget: CityTile
 		if type(tileGraph) == "table" then
 			RoadGraphManager.RegisterTile(entry.name, meta.key, tileGraph :: RoadGraph.TileRoadGraph)
 		end
+		task.defer(clipBorderWalls, modelOrErr)
 		return modelOrErr
 	else
 		warn("[CityManager] Falha ao decodificar tile", entry.name, meta.key, modelOrErr)

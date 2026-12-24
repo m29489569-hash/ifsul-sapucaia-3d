@@ -1057,6 +1057,41 @@ function CityMapModal.Init(
 	teleportBtn.Text = "Marcar no GPS"
 	teleportBtn.ZIndex = 35
 	teleportBtn.Parent = targetCard
+
+	-- Telas baixas (celular): some o que é decorativo e o mapa e a lista ganham o espaço
+	local function fitLayout()
+		local size = backdrop.AbsoluteSize
+		local compact = size.Y < 480 or size.X < 800
+		titleBadge.Visible = not compact
+		titleLbl.Visible = not compact
+		subtitleHeaderLbl.Visible = not compact
+		compass.Visible = not compact
+		legendPill.Visible = not compact
+		listHeader.Visible = not compact
+		selMetaLbl.Visible = not compact
+		hintPill.Visible = not compact and not UserInputService.TouchEnabled and size.X >= 1000
+		keyHintLbl.Visible = not compact and UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled and size.X >= 900
+
+		modal.Size = if compact then UDim2.fromScale(0.97, 0.97) else UDim2.fromScale(0.92, 0.89)
+		header.Position = UDim2.fromOffset(14, if compact then 2 else 10)
+		filterTrack.Position = UDim2.fromOffset(if compact then 0 else 236, 6)
+		body.Position = UDim2.fromOffset(14, if compact then 48 else 62)
+		body.Size = UDim2.new(1, -28, 1, if compact then -56 else -76)
+		controlsDock.Position = UDim2.new(1, if compact then -6 else -12, 0, if compact then 6 else 12)
+
+		searchWrap.Position = UDim2.fromOffset(if compact then 8 else 12, if compact then 8 else 12)
+		searchWrap.Size = UDim2.new(1, if compact then -16 else -24, 0, if compact then 30 else 38)
+		searchBox.PlaceholderText = if compact then "Buscar..." else "Buscar rua, avenida, BR ou setor..."
+		targetCard.Position = UDim2.new(0, if compact then 8 else 12, 1, if compact then -8 else -12)
+		targetCard.Size = UDim2.new(1, if compact then -16 else -24, 0, if compact then 92 else 118)
+		teleportBtn.Position = UDim2.new(0, 12, 1, if compact then -8 else -10)
+		teleportBtn.Size = UDim2.new(1, -24, 0, if compact then 32 else 38)
+		selTitleLbl.Position = UDim2.fromOffset(12, if compact then 28 else 31)
+		resultsList.Position = UDim2.fromOffset(if compact then 8 else 12, if compact then 44 else 78)
+		resultsList.Size = UDim2.new(1, if compact then -16 else -24, 1, if compact then -150 else -216)
+	end
+	backdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitLayout)
+	fitLayout()
 	createCorner(teleportBtn, 9)
 	createStroke(teleportBtn, Color3.fromRGB(112, 238, 138), 1, 0.45)
 
@@ -1157,9 +1192,19 @@ function CityMapModal.Init(
 		-- 3. Títulos das 3 cidades
 		local showCityTitles = zoom < 9.5
 		for _, anc in ipairs(cityLabelAnchors) do
-			anc.gui.Visible = showCityTitles
+			anc.gui.Visible = false
 			if showCityTitles then
-				pushPxBox(left + anc.u * side, top + anc.v * side, anc.halfW, anc.halfH)
+				-- Desvia do jogador, do câmpus e dos outros nomes; sem espaço livre, o nome some
+				for _, dy in { 0, 24, -24, 44, -44, 64 } do
+					local sx, sy = left + anc.u * side, top + anc.v * side + dy
+					local box: Box2D = { x0 = sx - anc.halfW, y0 = sy - anc.halfH, x1 = sx + anc.halfW, y1 = sy + anc.halfH }
+					if not overlaps(box) then
+						anc.gui.Position = UDim2.new(anc.u, 0, anc.v, dy)
+						anc.gui.Visible = true
+						table.insert(occupied, box)
+						break
+					end
+				end
 			end
 		end
 
@@ -1271,15 +1316,15 @@ function CityMapModal.Init(
 
 	local function focusBoxMeters(minX: number, minZ: number, maxX: number, maxZ: number, maxZoomCap: number?)
 		local vpSize = mapViewport.AbsoluteSize
-		local vw = math.max(320, vpSize.X)
-		local vh = math.max(240, vpSize.Y)
+		local vw = math.max(200, vpSize.X)
+		local vh = math.max(140, vpSize.Y)
 		local baseSide = getBaseSide()
 
 		local uSpan = math.max(0.02, (maxX - minX) / world.spanM)
 		local vSpan = math.max(0.02, (maxZ - minZ) / world.spanM)
 
 		local safeW = math.max(180, vw - 64)
-		local safeH = math.max(150, vh - 96)
+		local safeH = math.max(110, vh - 96)
 		local fitZ = math.min(safeW / (baseSide * uSpan), safeH / (baseSide * vSpan))
 
 		zoom = math.clamp(fitZ, MIN_ZOOM, maxZoomCap or MAX_ZOOM)
