@@ -59,6 +59,7 @@ gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 1
 gui.Parent = playerGui
+UiKit.AutoScale(gui)
 LassoHud.Gui = gui
 
 -- ===================== Radar =====================
@@ -71,8 +72,7 @@ UiKit.Skin(radar, 14, 3, 4)
 local arrowBox = frame(radar, UDim2.fromOffset(38, 38), UDim2.fromOffset(6, 5), BLUE)
 corner(arrowBox, 10)
 UiKit.Outline(arrowBox, 2)
-local arrow = label(arrowBox, UDim2.fromScale(1, 1), UDim2.new(), 26)
-arrow.Text = "▲"
+local arrow = UiKit.CenterIcon(arrowBox, UiKit.Icons.Arrow, 0.8)
 local radarName = label(radar, UDim2.new(1, -60, 0, 22), UDim2.fromOffset(52, 5), 18)
 radarName.TextXAlignment = Enum.TextXAlignment.Left
 UiKit.Fit(radarName, 18, 12)
@@ -107,14 +107,13 @@ lassoButton.AnchorPoint = Vector2.new(1, 1)
 lassoButton.Size = UDim2.fromOffset(92, 92)
 lassoButton.Position = UDim2.new(1, -120, 1, -96)
 lassoButton.BackgroundColor3 = UiKit.Colors.Orange
-lassoButton.Font = UiKit.Font
-lassoButton.TextSize = 21
-lassoButton.TextColor3 = Color3.new(1, 1, 1)
-lassoButton.Text = "LAÇAR"
+lassoButton.Text = ""
 lassoButton.Visible = UserInputService.TouchEnabled
 lassoButton.Parent = gui
 UiKit.Skin(lassoButton, 46, 3.5, 6)
-UiKit.TextOutline(lassoButton, 2.4)
+UiKit.CenterIcon(lassoButton, UiKit.Icons.Lasso, 0.86)
+local lassoText = label(lassoButton, UDim2.fromScale(1, 1), UDim2.new(), 21)
+lassoText.Text = "LAÇAR"
 LassoHud.Button = lassoButton
 
 -- ===================== Barra de força =====================
@@ -270,12 +269,12 @@ local toastToken = 0
 local PANELS_RIGHT = 232
 local catchCard: Frame? = nil
 local function cardScale(): number
-	local size = gui.AbsoluteSize
-	return if size.Y < 480 then math.min(0.65, (size.X - 222 - PANELS_RIGHT) / 306) else 1
+	local size = UiKit.View(gui)
+	return if UiKit.IsShort(gui.AbsoluteSize) then math.min(0.65, (size.X - 222 - PANELS_RIGHT) / 306) else 1
 end
 local function placeOverlays()
-	local size = gui.AbsoluteSize
-	local short = size.Y < 480
+	local size = UiKit.View(gui)
+	local short = UiKit.IsShort(gui.AbsoluteSize)
 	local centerX = if short then (PANELS_RIGHT + size.X - 10) * 0.5 else size.X * 0.5
 	local y = if short then 118 else size.Y * 0.32
 	local card = catchCard
@@ -358,9 +357,9 @@ function LassoHud.ShowCatch(data: any)
 	local detail = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 165), 16)
 	detail.Text = (if mutation then Mutations.Tag(mutation) .. "  •  " else "") .. species.rarity .. "  •  " .. CreatureCatalog.FormatMass(data.kg)
 	detail.TextColor3 = UiKit.Shade(cardColor, 0.45)
-	local coins = label(card, UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 186), 23)
-	coins.Text = string.format(if data.legend then "+%d moedas" else "Vale %d moedas", data.coins)
-	coins.TextColor3 = YELLOW
+	local coins = UiKit.IconText(card, UiKit.Icons.Coin, string.format(if data.legend then "+%d moedas" else "Vale %d moedas", data.coins), 23, YELLOW)
+	coins.Position = UDim2.fromOffset(10, 186)
+	coins.Size = UDim2.new(1, -20, 0, 26)
 	local extra = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 214), 16)
 	if data.legend then
 		extra.Text = if data.carries then "Você liderou! Guarde a lenda logo!" else string.format("Você foi o %dº que mais ajudou", data.place)
@@ -397,11 +396,11 @@ end
 -- ===================== Adaptação de tela =====================
 
 local function fit()
-	local size = gui.AbsoluteSize
+	local size = UiKit.View(gui)
 	if size.X < 10 then
 		return
 	end
-	local short = size.Y < 480
+	local short = UiKit.IsShort(gui.AbsoluteSize)
 	-- No celular a fileira de botões ocupa o topo à esquerda: o radar vai para o canto direito (ou desce, em pé)
 	local narrow = short or size.X < 600
 	local corner = narrow and size.X >= 600
@@ -417,12 +416,15 @@ local function fit()
 	-- No celular o painel de disputa ocupa o lugar do radar, longe dos painéis e dos botões da esquerda
 	fight.AnchorPoint = Vector2.new(if short then 1 else 0.5, 0)
 	fight.Position = if short then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 64 else 70)
-	-- 350: até onde vai a fileira de botões do topo no celular
-	fightScale.Scale = if corner then math.min(0.78, (size.X - 350) / 400) else math.min(1, (size.X - 24) / 400)
+	-- 396: até onde vai a fileira de botões do topo no celular
+	fightScale.Scale = if corner then math.min(0.78, (size.X - 396) / 400) else math.min(1, (size.X - 24) / 400)
 	charge.Size = UDim2.fromOffset(math.clamp(size.X * 0.32, 190, 300), 24)
 	charge.Position = UDim2.new(0.5, 0, 1, if short then -92 else -128)
-	-- O botão de pular dos tablets é maior: o de laçar fica ao lado dele
-	lassoButton.Position = if math.min(size.X, size.Y) > 500 then UDim2.new(1, -186, 1, -96) else UDim2.new(1, -120, 1, -96)
+	-- O botão de pular dos tablets é maior e não acompanha a nossa escala: o de laçar fica ao lado dele
+	local scale = UiKit.ScaleFor(gui.AbsoluteSize)
+	lassoButton.Position = if math.min(gui.AbsoluteSize.X, gui.AbsoluteSize.Y) > 500
+		then UDim2.new(1, -186 / scale, 1, -96 / scale)
+		else UDim2.new(1, -120 / scale, 1, -96 / scale)
 	placeOverlays()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

@@ -89,8 +89,6 @@ local function action(name: string, keys: { Enum.KeyCode }, button: GuiButton?):
 	return a
 end
 local lassoAction = action("Lasso", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, LassoHud.Button)
-local albumAction = action("Album", { Enum.KeyCode.C, Enum.KeyCode.DPadUp })
-local goalsAction = action("Goals", { Enum.KeyCode.J, Enum.KeyCode.DPadDown })
 context.Parent = LassoHud.Gui -- ScreenGui sem ResetOnSpawn: os controles sobrevivem ao renascimento
 
 local function sound(id: string, volume: number, speed: number?): Sound
@@ -131,18 +129,21 @@ local album = AlbumModal.Init(mainHud)
 local menu = mainHud:WaitForChild("TopLeftHud"):WaitForChild("Menu")
 
 local albumButton = UiKit.MenuButton(menu, "AlbumButton", "Álbum", UiKit.Colors.Special, UiKit.Icons.Album, 3)
+UiKit.KeyHint(albumButton, Enum.KeyCode.C, Enum.KeyCode.DPadUp)
 albumButton.Activated:Connect(album.Toggle)
-albumAction.Pressed:Connect(function()
-	if not UserInputService:GetFocusedTextBox() then
-		album.Toggle()
-	end
-end)
 
 local goals = GoalsModal.Init(mainHud)
 local goalsButton = UiKit.MenuButton(menu, "GoalsButton", "Metas", UiKit.Colors.Orange, UiKit.Icons.Goals, 4)
+UiKit.KeyHint(goalsButton, Enum.KeyCode.J, Enum.KeyCode.DPadDown)
 goalsButton.Activated:Connect(goals.Toggle)
-goalsAction.Pressed:Connect(function()
-	if not UserInputService:GetFocusedTextBox() then
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	-- Com uma janela aberta no controle (SelectedObject), o direcional navega dentro dela
+	if gameProcessed or GuiService.SelectedObject then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.DPadUp then
+		album.Toggle()
+	elseif input.KeyCode == Enum.KeyCode.J or input.KeyCode == Enum.KeyCode.DPadDown then
 		goals.Toggle()
 	end
 end)

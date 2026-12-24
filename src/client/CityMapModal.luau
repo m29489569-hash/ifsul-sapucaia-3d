@@ -248,10 +248,10 @@ function CityMapModal.Init(
 	local backdrop = Instance.new("TextButton")
 	backdrop.Name = "CityMapBackdrop"
 	backdrop.Size = UDim2.fromScale(1, 1)
-	backdrop.BackgroundColor3 = Color3.fromRGB(5, 9, 15)
-	backdrop.BackgroundTransparency = 0.34
+	UiKit.DimScreen(backdrop, 0.34)
 	backdrop.Text = ""
 	backdrop.AutoButtonColor = false
+	backdrop.Selectable = false
 	backdrop.Visible = false
 	backdrop.ZIndex = 30
 	backdrop.Parent = screenGui
@@ -278,6 +278,7 @@ function CityMapModal.Init(
 	modalBlocker.BackgroundTransparency = 1
 	modalBlocker.Text = ""
 	modalBlocker.AutoButtonColor = false
+	modalBlocker.Selectable = false
 	modalBlocker.ZIndex = 31
 	modalBlocker.Parent = modal
 
@@ -594,16 +595,9 @@ function CityMapModal.Init(
 	createCorner(compass, 99)
 	createStroke(compass, UiKit.Colors.Outline, 1.2, 0.2)
 
-	local compassArrow = Instance.new("TextLabel")
-	compassArrow.Position = UDim2.fromOffset(0, 3)
-	compassArrow.Size = UDim2.new(1, 0, 0, 15)
-	compassArrow.BackgroundTransparency = 1
-	compassArrow.Font = UiKit.Font
-	compassArrow.TextSize = 13
-	compassArrow.TextColor3 = Color3.fromRGB(248, 88, 92)
-	compassArrow.Text = "▲"
+	local compassArrow = UiKit.Image(compass, UiKit.Icons.Arrow, UDim2.new(1, 0, 0, 17), UDim2.fromOffset(0, 3))
+	compassArrow.ImageColor3 = Color3.fromRGB(248, 88, 92)
 	compassArrow.ZIndex = 47
-	compassArrow.Parent = compass
 
 	local compassN = Instance.new("TextLabel")
 	compassN.Position = UDim2.fromOffset(0, 17)
@@ -681,9 +675,10 @@ function CityMapModal.Init(
 	dockDiv.ZIndex = 47
 	dockDiv.Parent = controlsDock
 
-	local centerPlayerBtn = makeDockBtn("CenterPlayer", "◎", 5, 14)
-	centerPlayerBtn.TextColor3 = Color3.fromRGB(92, 236, 255)
-	local overviewBtn = makeDockBtn("Overview", "3C", 6, 10)
+	local centerPlayerBtn = makeDockBtn("CenterPlayer", "", 5, 14)
+	UiKit.CenterIcon(centerPlayerBtn, UiKit.Icons.Center, 0.8).ZIndex = 48
+	local overviewBtn = makeDockBtn("Overview", "", 6, 14)
+	UiKit.CenterIcon(overviewBtn, UiKit.Icons.Globe, 0.86).ZIndex = 48
 
 	-- Barra inferior do mapa: Legenda + Escala cartográfica
 	local bottomBar = Instance.new("Frame")
@@ -872,7 +867,7 @@ function CityMapModal.Init(
 		searchStroke.Color = UiKit.Colors.Outline
 		searchStroke.Transparency = 0.22
 	end)
-	clearSearchBtn.MouseButton1Click:Connect(function()
+	clearSearchBtn.Activated:Connect(function()
 		searchBox.Text = ""
 	end)
 
@@ -1031,11 +1026,21 @@ function CityMapModal.Init(
 		hintPill.Visible = not compact and not UserInputService.TouchEnabled and size.X >= 1000
 		keyHintLbl.Visible = not compact and UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled and size.X >= 900
 
+		-- Telas grandes: a janela, a lista e os botões crescem; o mapa em si só ganha área
+		local s = if compact then 1 else UiKit.ScaleFor(size)
+		modalConstraint.MaxSize = Vector2.new(1180, 710) * math.max(s, 1)
 		modal.Size = if compact then UDim2.fromScale(0.97, 0.97) else UDim2.fromScale(0.92, 0.89)
-		header.Position = UDim2.fromOffset(14, if compact then 2 else 10)
+		header.Position = UDim2.fromOffset(14, (if compact then 2 else 10) * s)
+		UiKit.Zoom(header, s, UDim2.new(1, -28 / s, 0, 46))
+		UiKit.Zoom(sidePanel, s, UDim2.new(0.35, -4, 1, 0))
+		UiKit.Zoom(controlsDock, s, UDim2.fromOffset(42, 0))
+		UiKit.Zoom(bottomBar, s, UDim2.new(1, -24 / s, 0, 28))
+		UiKit.Zoom(compass, s, UDim2.fromOffset(38, 38))
+		UiKit.Zoom(hintPill, s, UDim2.fromOffset(0, 26))
+		hintPill.Position = UDim2.fromOffset(20 + 38 * s, 12 + 6 * s)
 		filterTrack.Position = UDim2.fromOffset(if compact then 0 else 262, 6)
-		body.Position = UDim2.fromOffset(14, if compact then 48 else 62)
-		body.Size = UDim2.new(1, -28, 1, if compact then -56 else -76)
+		body.Position = UDim2.fromOffset(14, (if compact then 48 else 62) * s)
+		body.Size = UDim2.new(1, -28, 1, if compact then -56 else -62 * s - 14)
 		controlsDock.Position = UDim2.new(1, if compact then -6 else -12, 0, if compact then 6 else 12)
 
 		searchWrap.Position = UDim2.fromOffset(if compact then 8 else 12, if compact then 8 else 12)
@@ -1449,7 +1454,7 @@ function CityMapModal.Init(
 		end
 	end
 
-	teleportBtn.MouseButton1Click:Connect(function()
+	teleportBtn.Activated:Connect(function()
 		executeTeleport(selectedTarget)
 	end)
 
@@ -1511,6 +1516,15 @@ function CityMapModal.Init(
 						iconTxt.Text = entry.tag
 						iconTxt.ZIndex = 37
 						iconTxt.Parent = iconBox
+						-- Estação: escudo se já foi visitada, cadeado se não. Câmpus: a moeda do IF.
+						local image = if entry.stationId
+							then (if isUnlocked(entry.stationId) then UiKit.Icons.Safe else UiKit.Icons.Lock)
+							elseif entry.tag == "IF" then UiKit.Icons.Coin
+							else nil
+						if image then
+							iconTxt.Visible = false
+							UiKit.CenterIcon(iconBox, image, 0.9).ZIndex = 37
+						end
 
 						local pickBtn = Instance.new("TextButton")
 						pickBtn.Position = UDim2.fromOffset(45, 3)
@@ -1609,12 +1623,12 @@ function CityMapModal.Init(
 							syncRowStyle()
 						end)
 
-						pickBtn.MouseButton1Click:Connect(function()
+						pickBtn.Activated:Connect(function()
 							setSelectedTarget(targetObj)
 							focusPointMeters(entry.x, entry.z, if entry.targetKey then 11.0 else math.max(zoom, 4.5))
 						end)
 
-						goBtn.MouseButton1Click:Connect(function()
+						goBtn.Activated:Connect(function()
 							setSelectedTarget(targetObj)
 							executeTeleport(targetObj)
 						end)
@@ -1714,7 +1728,7 @@ function CityMapModal.Init(
 		lbl.Parent = fb
 
 		filterBtns[spec.id] = { btn = fb, lbl = lbl }
-		fb.MouseButton1Click:Connect(function()
+		fb.Activated:Connect(function()
 			applyCityFilter(spec.id)
 		end)
 	end
@@ -1786,7 +1800,7 @@ function CityMapModal.Init(
 		createPadding(campusBadge, 8, 8, 0, 0)
 		campusBadgeBtn = campusBadge
 
-		campusBadge.MouseButton1Click:Connect(function()
+		campusBadge.Activated:Connect(function()
 			setSelectedTarget({
 				title = "IFSul",
 				subtitle = "Câmpus Sapucaia do Sul",
@@ -1910,12 +1924,15 @@ function CityMapModal.Init(
 			pin.Font = UiKit.Font
 			pin.TextSize = 12
 			pin.TextColor3 = Color3.new(1, 1, 1)
-			pin.Text = "S"
+			pin.Text = ""
+			local pinIcon = UiKit.CenterIcon(pin, UiKit.Icons.Safe, 0.9)
+			pinIcon.ZIndex = 47
 			pin.ZIndex = 46
 			pin.Parent = pinsLayer
 			createCorner(pin, 6)
 			createStroke(pin, Color3.fromRGB(10, 16, 24), 1.4, 0.1)
 			local function refresh()
+				pinIcon.Image = if isUnlocked(station.id) then UiKit.Icons.Safe else UiKit.Icons.Lock
 				pin.BackgroundColor3 = if isUnlocked(station.id) then Config.Colors.IFSulGreen else Color3.fromRGB(104, 114, 126)
 			end
 			refresh()
@@ -1929,7 +1946,7 @@ function CityMapModal.Init(
 			pin.MouseLeave:Connect(function()
 				hoverTooltip.Visible = false
 			end)
-			pin.MouseButton1Click:Connect(function()
+			pin.Activated:Connect(function()
 				setSelectedTarget({
 					title = station.name,
 					subtitle = station.place,
@@ -1994,7 +2011,7 @@ function CityMapModal.Init(
 					hoverTooltip.Visible = false
 				end)
 
-				pin.MouseButton1Click:Connect(function()
+				pin.Activated:Connect(function()
 					setSelectedTarget({
 						title = lm.title,
 						subtitle = lm.subtitle,
@@ -2225,24 +2242,24 @@ function CityMapModal.Init(
 		end
 	end)
 
-	zoomInBtn.MouseButton1Click:Connect(function()
+	zoomInBtn.Activated:Connect(function()
 		local center = mapViewport.AbsolutePosition + mapViewport.AbsoluteSize * 0.5
 		applyZoomAroundScreenPoint(zoom * 1.45, center.X, center.Y)
 	end)
 
-	zoomOutBtn.MouseButton1Click:Connect(function()
+	zoomOutBtn.Activated:Connect(function()
 		local center = mapViewport.AbsolutePosition + mapViewport.AbsoluteSize * 0.5
 		applyZoomAroundScreenPoint(zoom / 1.45, center.X, center.Y)
 	end)
 
-	centerPlayerBtn.MouseButton1Click:Connect(function()
+	centerPlayerBtn.Activated:Connect(function()
 		local px, pz = getPlayerMeters()
 		if px and pz then
 			focusPointMeters(px, pz, math.max(zoom, 6.0))
 		end
 	end)
 
-	overviewBtn.MouseButton1Click:Connect(function()
+	overviewBtn.Activated:Connect(function()
 		applyCityFilter("all")
 	end)
 
@@ -2290,10 +2307,10 @@ function CityMapModal.Init(
 		end
 	end
 
-	closeBtn.MouseButton1Click:Connect(function()
+	closeBtn.Activated:Connect(function()
 		setVisible(false)
 	end)
-	backdrop.MouseButton1Click:Connect(function()
+	backdrop.Activated:Connect(function()
 		setVisible(false)
 	end)
 

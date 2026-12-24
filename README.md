@@ -54,11 +54,11 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 | `Shift` / `L2` (segurar) | Andar devagar dentro dos prédios |
 | `C` / direcional para cima | Abrir o **Álbum de criaturas** |
 | `J` / direcional para baixo | Abrir as **Metas** (missões do dia e renascimento) |
-| `B` | Abrir a **Loja de Laços** |
-| `G` | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + ida direta, só dentro do câmpus) |
-| `M` | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, viagem entre estações e GPS) |
-| `N` | Alternar ciclo **Dia / Noite** (ativa iluminação dos postes e interiores) |
-| `Esc` | Fechar o buscador de salas ou o mapa das cidades |
+| `B` / direcional para a direita | Abrir a **Loja de Laços** |
+| `G` / tocar no painel do IFSul | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + ida direta, só dentro do câmpus) |
+| `M` / direcional para a esquerda | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, viagem entre estações e GPS) |
+| `N` / `Y` / botão da lua | Alternar ciclo **Dia / Noite** (ativa iluminação dos postes e interiores) |
+| `Esc` / `B` do controle | Fechar a janela aberta |
 
 ---
 

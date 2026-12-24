@@ -3,6 +3,11 @@
 -- Adaptado do "Free Simulator UI Pack" (SpartanXGeneral, Creator Store), só a parte visual e sem os scripts dele.
 -- Mudou uma cor ou o contorno aqui, todas as janelas acompanham.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("Config"))
+
 local UiKit = {}
 
 local rgb = Color3.fromRGB
@@ -28,12 +33,110 @@ UiKit.Colors = {
 }
 
 UiKit.Icons = {
-	Shop = "rbxassetid://76720644830511",
-	Goals = "rbxassetid://134875451510632",
-	Speed = "rbxassetid://77099939842530",
+	Coin = Config.CoinIconAssetId,
+	Shop = "rbxassetid://82702531536098",
+	Goals = "rbxassetid://101898351030841",
+	Speed = "rbxassetid://93231968890834",
 	Map = "rbxassetid://71159256446538",
 	Album = "rbxassetid://97629410614205",
+	Lasso = "rbxassetid://107345746432813",
+	Bag = "rbxassetid://113160993563399",
+	Safe = "rbxassetid://124990431816505",
+	Pin = "rbxassetid://95663748243868",
+	Legend = "rbxassetid://13464738822",
+	News = "rbxassetid://100822383229306",
+	Rebirth = "rbxassetid://85824278593592",
+	Trophy = "rbxassetid://118495685195424",
+	Search = "rbxassetid://16330362867",
+	Lock = "rbxassetid://104072252623210",
+	Moon = "rbxassetid://92227252359076",
+	Sun = "rbxassetid://13712658378",
+	Globe = "rbxassetid://131723927591789",
+	Center = "rbxassetid://77685586438234",
+	Arrow = "rbxassetid://16704091749", -- aponta para cima
 }
+
+-- ===================== Tamanho de tela =====================
+
+-- Celular deitado: layout próprio, com os botões em fileira
+function UiKit.IsShort(size: Vector2): boolean
+	return size.Y < 480
+end
+
+-- As telas são desenhadas para uma área de 1000 x 750 (ou 680 x 330 no celular) e crescem ou encolhem daí.
+function UiKit.ScaleFor(size: Vector2): number
+	if size.X < 10 or size.Y < 10 then
+		return 1
+	elseif UiKit.IsShort(size) then
+		return math.clamp(math.min(size.X / 680, size.Y / 330), 0.85, 1.25)
+	end
+	local ratio = math.min(size.X / 1000, size.Y / 750)
+	return if ratio > 1 then math.min(1 + (ratio - 1) * 0.85, 3) else math.max(ratio, 0.8)
+end
+
+-- Escala da tela onde o objeto está; divida medidas Absolute* por ela antes de usar em Offset
+function UiKit.ScaleOf(object: Instance): number
+	local layer = object:FindFirstAncestorWhichIsA("LayerCollector")
+	return if layer then UiKit.ScaleFor(layer.AbsoluteSize) else 1
+end
+
+-- Escala um ScreenGui inteiro. Todo Offset dentro dele passa a valer na área de desenho (UiKit.View).
+function UiKit.AutoScale(gui: ScreenGui)
+	local scale = Instance.new("UIScale")
+	scale.Parent = gui
+	local function fit()
+		scale.Scale = UiKit.ScaleFor(gui.AbsoluteSize)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+end
+
+function UiKit.View(gui: ScreenGui): Vector2
+	return gui.AbsoluteSize / UiKit.ScaleFor(gui.AbsoluteSize)
+end
+
+-- Amplia o conteúdo mantendo o lugar ocupado: a parte em Scale do tamanho é compensada
+function UiKit.Zoom(object: GuiObject, scale: number, size: UDim2)
+	local zoom = object:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	zoom.Scale = scale
+	zoom.Parent = object
+	object.Size = UDim2.new(size.X.Scale / scale, size.X.Offset, size.Y.Scale / scale, size.Y.Offset)
+end
+
+-- ===================== Peças =====================
+
+function UiKit.Image(parent: Instance, icon: string, size: UDim2, position: UDim2): ImageLabel
+	local image = Instance.new("ImageLabel")
+	image.Name = "Icon"
+	image.BackgroundTransparency = 1
+	image.ScaleType = Enum.ScaleType.Fit
+	image.Image = icon
+	image.Size = size
+	image.Position = position
+	image.Parent = parent
+	return image
+end
+
+-- Grade que ocupa a largura toda: tantas colunas quantas couberem, esticadas para não sobrar espaço dos lados
+function UiKit.FillGrid(area: ScrollingFrame, layout: UIGridLayout, minWidth: number, height: number)
+	local function fit()
+		local gap = layout.CellPadding.X.Offset
+		local width = area.AbsoluteWindowSize.X / UiKit.ScaleOf(area) - 14 -- folga para contorno e barra de rolagem
+		if width > minWidth then
+			local columns = (width + gap) // (minWidth + gap)
+			layout.CellSize = UDim2.fromOffset(math.floor((width - gap * (columns - 1)) / columns), height)
+		end
+	end
+	area:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(fit)
+	fit()
+end
+
+-- Ícone centralizado, em fração do tamanho do pai
+function UiKit.CenterIcon(parent: Instance, icon: string, fraction: number): ImageLabel
+	local image = UiKit.Image(parent, icon, UDim2.fromScale(fraction, fraction), UDim2.fromScale(0.5, 0.5))
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	return image
+end
 
 function UiKit.Shade(color: Color3, amount: number): Color3
 	return color:Lerp(if amount < 0 then Color3.new() else WHITE, math.abs(amount))
@@ -77,7 +180,7 @@ function UiKit.Skin(object: GuiObject, radius: number, outline: number, lip: num
 	gradient.Rotation = 90
 	gradient.Parent = object
 	local function refresh()
-		local edge = math.clamp(1 - lip / math.max(1, object.AbsoluteSize.Y), 0.5, 0.995)
+		local edge = math.clamp(1 - lip * UiKit.ScaleOf(object) / math.max(1, object.AbsoluteSize.Y), 0.5, 0.995)
 		gradient.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, WHITE),
 			ColorSequenceKeypoint.new(edge - 0.002, rgb(226, 226, 238)),
@@ -142,6 +245,65 @@ function UiKit.Button(parent: Instance, text: string, color: Color3, textSize: n
 	return button
 end
 
+-- Ícone e texto lado a lado, centralizados no pai (preço, prêmio, valor da captura)
+function UiKit.IconText(parent: Instance, icon: string, text: string, size: number, color: Color3?): (Frame, TextLabel)
+	local row = Instance.new("Frame")
+	row.Name = "IconText"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromScale(1, 1)
+	row.Parent = parent
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 5)
+	layout.Parent = row
+	UiKit.Image(row, icon, UDim2.fromOffset(size * 1.3, size * 1.3), UDim2.new()).LayoutOrder = 1
+	local label = UiKit.Label(row, text, size, color)
+	label.LayoutOrder = 2
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.new(0, 0, 1, 0)
+	return row, label
+end
+
+-- Tecla do atalho no canto do botão: letra no teclado, desenho do botão no controle, nada no toque
+function UiKit.KeyHint(button: GuiObject, key: Enum.KeyCode, pad: Enum.KeyCode)
+	local tag = Instance.new("Frame")
+	tag.Name = "KeyHint"
+	tag.AnchorPoint = Vector2.new(0.5, 0.5)
+	tag.Position = UDim2.fromOffset(6, 6)
+	tag.Size = UDim2.fromOffset(20, 20)
+	tag.BackgroundColor3 = WHITE
+	tag.ZIndex = 4
+	tag.Parent = button
+	UiKit.Corner(tag, 6)
+	UiKit.Outline(tag, 2)
+	local letter = Instance.new("TextLabel")
+	letter.BackgroundTransparency = 1
+	letter.Size = UDim2.fromScale(1, 1)
+	letter.Font = UiKit.Font
+	letter.TextSize = 14
+	letter.TextColor3 = UiKit.Colors.Outline
+	letter.Text = key.Name
+	letter.Parent = tag
+	local image = UiKit.CenterIcon(tag, "", 0.86)
+	local function refresh()
+		local preferred = UserInputService.PreferredInput
+		local gamepad = preferred == Enum.PreferredInput.Gamepad
+		tag.Visible = preferred ~= Enum.PreferredInput.Touch
+		tag.BackgroundColor3 = if gamepad then UiKit.Colors.Outline else WHITE
+		tag.Size = UDim2.fromOffset(if gamepad then 30 else 20, if gamepad then 30 else 20)
+		letter.Visible = not gamepad
+		image.Visible = gamepad
+		if gamepad then
+			image.Image = UserInputService:GetImageForKeyCode(pad)
+		end
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
+	refresh()
+end
+
 -- Botão quadrado do menu lateral: ícone saindo por cima e o nome embaixo. O tamanho vem do UIGridLayout.
 function UiKit.MenuButton(parent: Instance, name: string, text: string, color: Color3, icon: string, order: number): TextButton
 	local button = Instance.new("TextButton")
@@ -152,15 +314,8 @@ function UiKit.MenuButton(parent: Instance, name: string, text: string, color: C
 	button.Parent = parent
 	UiKit.Skin(button, 14, 3, 5)
 	UiKit.Shine(button, 14)
-	local image = Instance.new("ImageLabel")
-	image.Name = "Icon"
-	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	local image = UiKit.CenterIcon(button, icon, 0.8)
 	image.Position = UDim2.fromScale(0.5, 0.36)
-	image.Size = UDim2.fromScale(0.84, 0.84)
-	image.BackgroundTransparency = 1
-	image.ScaleType = Enum.ScaleType.Fit
-	image.Image = icon
-	image.Parent = button
 	local label = UiKit.Label(button, text, 18)
 	label.Name = "Label"
 	label.AnchorPoint = Vector2.new(0.5, 1)
@@ -168,7 +323,7 @@ function UiKit.MenuButton(parent: Instance, name: string, text: string, color: C
 	label.Size = UDim2.new(1, 0, 0.32, 0)
 	label.ZIndex = 2
 	local function refresh()
-		label.TextSize = math.clamp(math.round(button.AbsoluteSize.Y * 0.26), 11, 24)
+		label.TextSize = math.clamp(math.round(button.AbsoluteSize.Y / UiKit.ScaleOf(button) * 0.26), 11, 24)
 	end
 	button:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
 	refresh()
@@ -208,17 +363,31 @@ export type Window = {
 	content: Frame, -- área rebaixada: o conteúdo vai aqui
 }
 
+-- Escurece a tela inteira, inclusive a faixa ao lado do recorte dos celulares
+function UiKit.DimScreen(backdrop: GuiObject, transparency: number)
+	backdrop.BackgroundTransparency = 1
+	local shade = Instance.new("Frame")
+	shade.Name = "Shade"
+	shade.AnchorPoint = Vector2.new(0.5, 0.5)
+	shade.Position = UDim2.fromScale(0.5, 0.5)
+	shade.Size = UDim2.new(1, 600, 1, 600)
+	shade.BackgroundColor3 = Color3.new()
+	shade.BackgroundTransparency = transparency
+	shade.BorderSizePixel = 0
+	shade.ZIndex = 0
+	shade.Parent = backdrop
+end
+
 -- Janela completa: fundo escurecido, moldura, faixa de título saliente, ícone, botão X e área de conteúdo.
 -- O nome do fundo termina em "Backdrop" para o CampusHUD saber que há uma janela aberta.
 function UiKit.Window(parent: ScreenGui, name: string, title: string, color: Color3, icon: string?, maxSize: Vector2): Window
 	local backdrop = Instance.new("TextButton")
 	backdrop.Name = name .. "Backdrop"
 	backdrop.Size = UDim2.fromScale(1, 1)
-	backdrop.BackgroundColor3 = Color3.new()
-	backdrop.BackgroundTransparency = 0.5
-	backdrop.BorderSizePixel = 0
+	UiKit.DimScreen(backdrop, 0.5)
 	backdrop.Text = ""
 	backdrop.AutoButtonColor = false
+	backdrop.Selectable = false
 	backdrop.Visible = false
 	backdrop.ZIndex = 20
 	backdrop.Parent = parent
@@ -227,13 +396,13 @@ function UiKit.Window(parent: ScreenGui, name: string, title: string, color: Col
 	panel.Name = name
 	panel.Text = ""
 	panel.AutoButtonColor = false
+	panel.Selectable = false
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.BackgroundColor3 = UiKit.Colors.Window
 	panel.Parent = backdrop
 	UiKit.Skin(panel, 18, 5, 8)
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = maxSize
-	limit.Parent = panel
+	local panelScale = Instance.new("UIScale")
+	panelScale.Parent = panel
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
@@ -250,13 +419,9 @@ function UiKit.Window(parent: ScreenGui, name: string, title: string, color: Col
 
 	local image: ImageLabel? = nil
 	if icon then
-		local i = Instance.new("ImageLabel")
+		local i = UiKit.Image(header, icon, UDim2.new(), UDim2.new())
 		i.Name = "TitleIcon"
-		i.BackgroundTransparency = 1
-		i.ScaleType = Enum.ScaleType.Fit
-		i.Image = icon
 		i.ZIndex = 2
-		i.Parent = header
 		image = i
 	end
 
@@ -274,11 +439,15 @@ function UiKit.Window(parent: ScreenGui, name: string, title: string, color: Col
 	UiKit.Outline(content, 2.5)
 
 	local function fit()
-		local short = parent.AbsoluteSize.Y < 480
+		local short = UiKit.IsShort(parent.AbsoluteSize)
+		local view = UiKit.View(parent)
+		local scale = UiKit.ScaleFor(parent.AbsoluteSize)
+		panelScale.Scale = scale
 		local bar = if short then 44 else 62
 		local iconSize = if short then 58 else 92
-		panel.Size = if short then UDim2.new(0.94, -16, 1, -34) else UDim2.fromScale(0.9, 0.84)
-		panel.Position = UDim2.new(0.5, 0, 0.5, if short then 9 else 16)
+		local room = if short then Vector2.new(view.X * 0.94 - 16, view.Y - 34) else Vector2.new(view.X * 0.9, view.Y * 0.84)
+		panel.Size = UDim2.fromOffset(math.min(room.X, maxSize.X), math.min(room.Y, maxSize.Y))
+		panel.Position = UDim2.new(0.5, 0, 0.5, (if short then 9 else 16) * scale)
 		header.Position = UDim2.fromOffset(-10, if short then -12 else -22)
 		header.Size = UDim2.new(1, 20, 0, bar)
 		local left = if image then iconSize + 4 else 20

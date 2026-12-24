@@ -102,6 +102,7 @@ function AlbumModal.Init(parent: ScreenGui): Controller
 	gridPadding.PaddingTop = UDim.new(0, 3)
 	gridPadding.PaddingBottom = UDim.new(0, 8)
 	gridPadding.Parent = grid
+	UiKit.FillGrid(grid, layout, 156, 236)
 
 	local dirty = true
 	rebuild = function()

@@ -78,11 +78,22 @@ local function card(parent: Instance, order: number): Frame
 	local layout = make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, frame)
 	-- Altura pelo conteúdo. AutomaticSize deixava sem fundo o cartão cortado pela rolagem.
 	local function fit()
-		frame.Size = UDim2.new(1, -4, 0, layout.AbsoluteContentSize.Y + 24)
+		frame.Size = UDim2.new(1, -4, 0, layout.AbsoluteContentSize.Y / UiKit.ScaleOf(frame) + 24)
 	end
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
 	fit()
 	return frame
+end
+
+-- Título de cartão com ícone
+local function heading(parent: Instance, icon: string, text: string, size: number, color: Color3)
+	local row = make("Frame", { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1 }, parent)
+	UiKit.Image(row, icon, UDim2.fromOffset(32, 32), UDim2.fromOffset(-3, -3))
+	local title = UiKit.Label(row, text, size, color)
+	title.Position = UDim2.fromOffset(36, 0)
+	title.Size = UDim2.new(1, -36, 1, 0)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	UiKit.Fit(title, size, 12)
 end
 
 local function button(parent: Instance, text: string, color: Color3): TextButton
@@ -167,7 +178,7 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 			return
 		end
 		local top = card(missionsColumn, 0)
-		label(top, "Missões do dia", 18, GOLD).LayoutOrder = 1
+		heading(top, UiKit.Icons.Goals, "Missões do dia", 19, GOLD)
 		local h = label(top, headerText(), 13, UiKit.Colors.Soft)
 		h.LayoutOrder = 2
 		header = h
@@ -203,7 +214,7 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 			end
 		end
 		local bonus = card(missionsColumn, 10)
-		label(bonus, "Prêmio das três missões", 15, GOLD).LayoutOrder = 1
+		heading(bonus, UiKit.Icons.Trophy, "Prêmio das três missões", 17, GOLD)
 		label(
 			bonus,
 			if state.streak > 0
@@ -240,7 +251,7 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 		local needKmh, needSpecies = RebirthRules.Requirement(rebirths)
 		local ready = RebirthRules.CanRebirth(rebirths, kmh, species)
 		local frame = card(rebirthColumn, 1)
-		label(frame, "Renascimento", 18, PURPLE:Lerp(Color3.new(1, 1, 1), 0.3)).LayoutOrder = 1
+		heading(frame, UiKit.Icons.Rebirth, "Renascimento", 19, PURPLE:Lerp(Color3.new(1, 1, 1), 0.3))
 		label(frame, string.format("Você tem %d de %d", rebirths, RebirthRules.MAX), 14).LayoutOrder = 2
 		if rebirths >= RebirthRules.MAX then
 			label(frame, "Você chegou ao máximo!", 15, GOLD).LayoutOrder = 3

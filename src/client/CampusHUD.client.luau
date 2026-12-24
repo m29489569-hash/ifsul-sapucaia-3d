@@ -18,6 +18,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
+local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CityMapModal = require(script.Parent:WaitForChild("CityMapModal"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
@@ -57,6 +58,7 @@ screenGui.Name = "IFSulHUD"
 screenGui.ResetOnSpawn = false
 screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.ClipToDeviceSafeArea = false -- o fundo das janelas vai até a borda da tela
 screenGui.DisplayOrder = 2 -- janelas acima do radar e do velocímetro
 screenGui.Parent = playerGui
 
@@ -106,26 +108,58 @@ menuGrid.Parent = menu
 local shopBtn = UiKit.MenuButton(menu, "ShopButton", "Loja", UiKit.Colors.Good, UiKit.Icons.Shop, 1)
 local mapBtn = UiKit.MenuButton(menu, "MapButton", "Mapa", UiKit.Colors.Main, UiKit.Icons.Map, 2)
 
+UiKit.KeyHint(shopBtn, Enum.KeyCode.B, Enum.KeyCode.DPadRight)
+UiKit.KeyHint(mapBtn, Enum.KeyCode.M, Enum.KeyCode.DPadLeft)
+
+-- Dia ou noite: barra com nome nas telas altas, só o ícone na fileira do celular
+local timeBtn = Instance.new("TextButton")
+timeBtn.Name = "TimeButton"
+timeBtn.LayoutOrder = 3
+timeBtn.Text = ""
+timeBtn.Parent = topLeftHud
+UiKit.Skin(timeBtn, 12, 3, 4)
+UiKit.Shine(timeBtn, 12)
+local timeIcon = UiKit.Image(timeBtn, UiKit.Icons.Moon, UDim2.new(), UDim2.new())
+timeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+local timeLbl = UiKit.Label(timeBtn, "", 19)
+timeLbl.Position = UDim2.fromOffset(46, 0)
+timeLbl.Size = UDim2.new(1, -54, 1, -3)
+timeLbl.TextXAlignment = Enum.TextXAlignment.Left
+UiKit.KeyHint(timeBtn, Enum.KeyCode.N, Enum.KeyCode.ButtonY)
+local function refreshTimeButton(night: boolean)
+	timeBtn.BackgroundColor3 = if night then UiKit.Colors.Main else UiKit.Colors.Slate
+	timeIcon.Image = if night then UiKit.Icons.Sun else UiKit.Icons.Moon
+	timeLbl.Text = if night then "Virar dia" else "Virar noite"
+end
+refreshTimeButton(false)
+
+local topLeftScale = Instance.new("UIScale")
+topLeftScale.Parent = topLeftHud
 local function applyTopLeftLayout()
-	local console = GuiService:IsTenFootInterface()
-	local short = screenGui.AbsoluteSize.Y < 480 and not console
-	local pill = if short then Vector2.new(104, 38) elseif console then Vector2.new(210, 58) else Vector2.new(158, 46)
-	local cell = if short then 46 elseif console then 92 else 74
+	local short = UiKit.IsShort(screenGui.AbsoluteSize)
+	local scale = UiKit.ScaleFor(screenGui.AbsoluteSize)
+	local pill = if short then Vector2.new(104, 38) else Vector2.new(158, 46)
+	local cell = if short then 46 else 74
 	local gap = if short then 7 else 10
-	topLeftHud.Position = if console then UDim2.fromOffset(32, 24) else UDim2.fromOffset(if short then 14 else 18, if short then 6 else 12)
+	topLeftScale.Scale = scale
+	topLeftHud.Position = UDim2.fromOffset((if short then 14 else 18) * scale, (if short then 6 else 12) * scale)
 	topLeftLayout.FillDirection = if short then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	topLeftLayout.VerticalAlignment = if short then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top
-	topLeftLayout.Padding = UDim.new(0, if short then 10 else 14)
+	topLeftLayout.Padding = UDim.new(0, if short then 8 else 13)
 	coinCounter.Size = UDim2.fromOffset(pill.X, pill.Y)
 	coinIcon.Size = UDim2.fromOffset(pill.Y * 0.8, pill.Y * 0.8)
 	coinIcon.Position = UDim2.new(0, 6, 0.5, -2)
 	coinLbl.Position = UDim2.fromOffset(pill.Y * 0.8 + 12, 0)
 	coinLbl.Size = UDim2.new(1, -pill.Y * 0.8 - 16, 1, -4)
-	coinLbl.TextSize = if short then 19 elseif console then 32 else 25
+	coinLbl.TextSize = if short then 19 else 25
 	menuGrid.CellSize = UDim2.fromOffset(cell, cell)
 	menuGrid.CellPadding = UDim2.fromOffset(gap, gap)
 	menuGrid.FillDirectionMaxCells = if short then 4 else 2
 	menu.Size = if short then UDim2.fromOffset(cell * 4 + gap * 3, cell) else UDim2.fromOffset(cell * 2 + gap, cell * 2 + gap)
+	timeBtn.Size = if short then UDim2.fromOffset(cell, cell) else UDim2.fromOffset(158, 38)
+	timeIcon.Size = if short then UDim2.fromOffset(34, 34) else UDim2.fromOffset(32, 32)
+	timeIcon.Position = if short then UDim2.new(0.5, 0, 0.5, -2) else UDim2.new(0, 26, 0.5, -2)
+	timeLbl.Visible = not short
 end
 screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyTopLeftLayout)
 applyTopLeftLayout()
@@ -220,6 +254,7 @@ end
 
 local function applyLocalLighting(night: boolean)
 	isNight = night
+	refreshTimeButton(night)
 	Lighting:SetAttribute("IFSulIsNight", night) -- consumido pelo sistema de tráfego (faróis/lanternas)
 	local preset = if night then Config.Lighting.Night else Config.Lighting.Day
 	Lighting.ClockTime = preset.ClockTime
@@ -265,9 +300,12 @@ local function applyLocalLighting(night: boolean)
 end
 
 ensureLightsBinding()
+timeBtn.Activated:Connect(function()
+	applyLocalLighting(not isNight)
+end)
 
 -- Buscador de salas e pontos do câmpus
-local finder = UiKit.Window(screenGui, "RoomFinder", "Buscador de salas", UiKit.Colors.Teal, nil, Vector2.new(500, 520))
+local finder = UiKit.Window(screenGui, "RoomFinder", "Buscador de salas", UiKit.Colors.Teal, UiKit.Icons.Search, Vector2.new(500, 520))
 local modalBackdrop, modal, closeBtn = finder.backdrop, finder.content, finder.close
 
 local searchBox = Instance.new("TextBox")
@@ -392,7 +430,7 @@ local function rebuildList(query: string)
 			bar.BorderSizePixel = 0
 			bar.Parent = row
 
-			row.MouseButton1Click:Connect(function()
+			row.Activated:Connect(function()
 				teleportRemote:FireServer(item.key)
 				setFinderVisible(false)
 			end)
@@ -408,10 +446,10 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	rebuildList(searchBox.Text)
 end)
 
-closeBtn.MouseButton1Click:Connect(function()
+closeBtn.Activated:Connect(function()
 	setFinderVisible(false)
 end)
-modalBackdrop.MouseButton1Click:Connect(function()
+modalBackdrop.Activated:Connect(function()
 	setFinderVisible(false)
 end)
 
@@ -465,6 +503,7 @@ local shopGridPad = Instance.new("UIPadding")
 shopGridPad.PaddingTop = UDim.new(0, 5)
 shopGridPad.PaddingBottom = UDim.new(0, 8)
 shopGridPad.Parent = shopGridFrame
+UiKit.FillGrid(shopGridFrame, shopGridLayout, 218, 178)
 
 -- Barra de status / feedback
 local shopToast = UiKit.Label(shopModal, "Capture criaturas para ganhar moedas e comprar laços melhores.", 15, UiKit.Colors.Soft)
@@ -523,23 +562,16 @@ rebuildShopGrid = function()
 		card.Parent = shopGridFrame
 		UiKit.Skin(card, 14, 3, 5)
 
-		-- Amostra da corda na cor real do laço
+		-- Laço sobre a cor real da corda
 		local iconBox = Instance.new("Frame")
 		iconBox.Size = UDim2.fromOffset(48, 48)
 		iconBox.Position = UDim2.fromOffset(10, 10)
-		iconBox.BackgroundColor3 = UiKit.Colors.Dark
+		iconBox.BackgroundColor3 = item.ropeColor
 		iconBox.Parent = card
 		UiKit.Corner(iconBox, 10)
 		UiKit.Outline(iconBox, 2)
 
-		local ring = Instance.new("Frame")
-		ring.Size = UDim2.fromOffset(26, 26)
-		ring.AnchorPoint = Vector2.new(0.5, 0.5)
-		ring.Position = UDim2.fromScale(0.5, 0.5)
-		ring.BackgroundTransparency = 1
-		ring.Parent = iconBox
-		UiKit.Corner(ring, 13)
-		UiKit.Outline(ring, 5, item.ropeColor)
+		UiKit.CenterIcon(iconBox, UiKit.Icons.Lasso, 1.1)
 
 		local nameLbl = UiKit.Label(card, item.name, 18)
 		nameLbl.Size = UDim2.new(1, -74, 0, 24)
@@ -561,7 +593,7 @@ rebuildShopGrid = function()
 		local canAfford = currentCoins >= item.coinPrice
 		local actionBtn = UiKit.Button(
 			card,
-			if equipped then "Em uso" elseif owned then "Usar" else formatCoins(item.coinPrice) .. " moedas",
+			if equipped then "Em uso" elseif owned then "Usar" else "",
 			if equipped
 				then UiKit.Colors.Dark
 				elseif owned then UiKit.Colors.Gold
@@ -571,8 +603,11 @@ rebuildShopGrid = function()
 		)
 		actionBtn.Size = UDim2.new(1, -20, 0, 36)
 		actionBtn.Position = UDim2.new(0, 10, 1, -46)
+		if not owned then
+			UiKit.IconText(actionBtn, UiKit.Icons.Coin, formatCoins(item.coinPrice), 19).Size = UDim2.new(1, 0, 1, -3)
+		end
 
-		actionBtn.MouseButton1Click:Connect(function()
+		actionBtn.Activated:Connect(function()
 			if isPurchasing or equipped then
 				return
 			end
@@ -603,22 +638,22 @@ local function setShopVisible(visible: boolean)
 	end
 end
 
-shopBtn.MouseButton1Click:Connect(function()
+shopBtn.Activated:Connect(function()
 	setShopVisible(not shopBackdrop.Visible)
 end)
 cityMapController = CityMapModal.Init(screenGui, travelRF, function()
 	shopBackdrop.Visible = false
 	modalBackdrop.Visible = false
 end)
-mapBtn.MouseButton1Click:Connect(function()
+mapBtn.Activated:Connect(function()
 	if cityMapController then
 		cityMapController.Toggle()
 	end
 end)
-shopCloseBtn.MouseButton1Click:Connect(function()
+shopCloseBtn.Activated:Connect(function()
 	setShopVisible(false)
 end)
-shopBackdrop.MouseButton1Click:Connect(function()
+shopBackdrop.Activated:Connect(function()
 	setShopVisible(false)
 end)
 
@@ -667,6 +702,16 @@ local function syncWindows()
 		end
 	end
 	topLeftHud.Visible = not open
+	-- No controle, a janela aberta já começa com um botão selecionado
+	if open and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		for _, child in screenGui:GetChildren() do
+			if child:IsA("GuiObject") and child.Visible and string.find(child.Name, "Backdrop$") then
+				GuiService.SelectedObject = child:FindFirstChild("CloseButton", true) :: GuiObject?
+			end
+		end
+	elseif not open then
+		GuiService.SelectedObject = nil
+	end
 end
 local function watchWindow(child: Instance)
 	if child:IsA("GuiObject") and string.find(child.Name, "Backdrop$") then
@@ -689,7 +734,17 @@ end
 screenGui.ChildAdded:Connect(watchWindow)
 player:GetAttributeChangedSignal("Lassoing"):Connect(syncWindows)
 
--- Atalhos de teclado
+-- No câmpus, tocar no painel da zona segura abre o buscador de salas
+task.spawn(function()
+	local zone = playerGui:WaitForChild("LacoWorldHUD"):WaitForChild("Panels"):WaitForChild("Zone") :: TextButton
+	zone.Activated:Connect(function()
+		if player:GetAttribute("SafeZone") == SafeZones.HOME then
+			setFinderVisible(true)
+		end
+	end)
+end)
+
+-- Atalhos de teclado e controle
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if input.KeyCode == Enum.KeyCode.Escape then
 		if cityMapController and cityMapController.IsVisible() then
@@ -705,19 +760,27 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			return
 		end
 	end
-	if gameProcessed then
+	if (input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape) and anyWindow() then
+		for _, child in screenGui:GetChildren() do
+			if child:IsA("GuiObject") and string.find(child.Name, "Backdrop$") then
+				child.Visible = false
+			end
+		end
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.B then
+	if gameProcessed or GuiService.SelectedObject then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.B or input.KeyCode == Enum.KeyCode.DPadRight then
 		setShopVisible(not shopBackdrop.Visible)
 	elseif input.KeyCode == Enum.KeyCode.G then
 		setShopVisible(false)
 		setFinderVisible(not modalBackdrop.Visible)
-	elseif input.KeyCode == Enum.KeyCode.M then
+	elseif input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.DPadLeft then
 		if cityMapController then
 			cityMapController.Toggle()
 		end
-	elseif input.KeyCode == Enum.KeyCode.N then
+	elseif input.KeyCode == Enum.KeyCode.N or input.KeyCode == Enum.KeyCode.ButtonY then
 		applyLocalLighting(not isNight)
 	end
 end)

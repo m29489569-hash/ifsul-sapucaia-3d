@@ -54,6 +54,7 @@ gui.ResetOnSpawn = false
 gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
+UiKit.AutoScale(gui)
 inputContext.Parent = gui -- dentro do ScreenGui sem ResetOnSpawn para sobreviver ao renascimento
 
 local panel = Instance.new("Frame")
@@ -67,8 +68,9 @@ panel.Parent = gui
 local panelScale = Instance.new("UIScale")
 panelScale.Parent = panel
 local function fitPanel()
-	panelScale.Scale = if gui.AbsoluteSize.Y < 480 then 0.75 else 1
-	panel.Position = UDim2.new(0.5, 0, 1, if gui.AbsoluteSize.Y < 480 then -4 else -14)
+	local short = UiKit.IsShort(gui.AbsoluteSize)
+	panelScale.Scale = if short then 0.75 else 1
+	panel.Position = UDim2.new(0.5, 0, 1, if short then -4 else -14)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
 fitPanel()
@@ -78,15 +80,8 @@ speedLabel.Size = UDim2.new(1, 0, 0, 40)
 local bar, fill, maxLabel = UiKit.Bar(panel, UiKit.Colors.Good, 15)
 bar.Size = UDim2.new(1, 0, 0, 26)
 bar.Position = UDim2.fromOffset(0, 45)
-local shoe = Instance.new("ImageLabel")
-shoe.Name = "Icon"
-shoe.Size = UDim2.fromOffset(52, 52)
-shoe.Position = UDim2.new(0, -30, 0.5, -28)
-shoe.BackgroundTransparency = 1
-shoe.ScaleType = Enum.ScaleType.Fit
-shoe.Image = UiKit.Icons.Speed
+local shoe = UiKit.Image(bar, UiKit.Icons.Speed, UDim2.fromOffset(56, 56), UDim2.new(0, -30, 0.5, -31))
 shoe.ZIndex = 3
-shoe.Parent = bar
 
 local popup = UiKit.Label(panel, "", 32)
 popup.Size = UDim2.new(2, 0, 0, 34)
@@ -154,7 +149,7 @@ offlineLabel.Visible = false
 offlineLabel.Parent = gui
 -- No celular o canto direito é do botão de pular: o aviso fica ao lado do velocímetro
 local function fitOffline()
-	local short = gui.AbsoluteSize.Y < 480
+	local short = UiKit.IsShort(gui.AbsoluteSize)
 	offlineLabel.AnchorPoint = Vector2.new(if short then 0 else 1, 1)
 	offlineLabel.Position = if short then UDim2.new(0.5, 128, 1, -4) else UDim2.new(1, -12, 1, -8)
 	offlineLabel.Size = UDim2.fromOffset(if short then 112 else 330, if short then 24 else 18)

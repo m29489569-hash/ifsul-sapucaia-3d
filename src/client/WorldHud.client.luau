@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
@@ -42,6 +43,7 @@ gui.ResetOnSpawn = false
 gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
+UiKit.AutoScale(gui)
 
 local column = Instance.new("Frame")
 column.Name = "Panels"
@@ -57,14 +59,14 @@ columnScale.Parent = column
 
 type Panel = {
 	frame: TextButton,
-	arrow: TextLabel,
+	arrow: ImageLabel, -- só nos painéis que apontam para um lugar
 	title: TextLabel,
 	info: TextLabel,
 	box: Frame,
 	bar: Frame,
 }
 
-local function newPanel(name: string, order: number): Panel
+local function newPanel(name: string, order: number, icon: string, points: boolean): Panel
 	local frame = Instance.new("TextButton")
 	frame.Name = name
 	frame.LayoutOrder = order
@@ -83,17 +85,18 @@ local function newPanel(name: string, order: number): Panel
 		UiKit.Fit(label, textSize, 10)
 		return label
 	end
-	local box = Instance.new("Frame") -- quadro do símbolo, na cor do painel
+	local box = Instance.new("Frame") -- quadro do ícone, na cor do painel
 	box.Size = UDim2.fromOffset(32, 32)
 	box.Position = UDim2.fromOffset(6, 5)
 	box.Parent = frame
 	UiKit.Corner(box, 9)
 	UiKit.Outline(box, 2)
-	local arrow = text(box, UDim2.fromScale(1, 1), UDim2.new(), 22)
-	arrow.TextXAlignment = Enum.TextXAlignment.Center
-	arrow.Text = "▲"
-	local title = text(frame, UDim2.new(1, -54, 0, 20), UDim2.fromOffset(46, 4), 16)
-	local info = text(frame, UDim2.new(1, -54, 0, 16), UDim2.fromOffset(46, 23), 13)
+	UiKit.CenterIcon(box, icon, 0.95)
+	local arrow = UiKit.Image(frame, UiKit.Icons.Arrow, UDim2.fromOffset(24, 24), UDim2.new(1, -31, 0, 9))
+	arrow.Visible = points
+	local textWidth = if points then -84 else -54
+	local title = text(frame, UDim2.new(1, textWidth, 0, 20), UDim2.fromOffset(46, 4), 16)
+	local info = text(frame, UDim2.new(1, textWidth, 0, 16), UDim2.fromOffset(46, 23), 13)
 	info.TextColor3 = UiKit.Colors.Soft
 	local bar = Instance.new("Frame")
 	bar.AnchorPoint = Vector2.new(0, 1)
@@ -104,16 +107,14 @@ local function newPanel(name: string, order: number): Panel
 	return { frame = frame, arrow = arrow, title = title, info = info, box = box, bar = bar }
 end
 
-local legendPanel = newPanel("Legend", 1)
-local cargoPanel = newPanel("Cargo", 2)
-local newsPanel = newPanel("News", 3)
-local zonePanel = newPanel("Zone", 4)
-local gpsPanel = newPanel("Gps", 5)
-newsPanel.arrow.Text = "!"
+local legendPanel = newPanel("Legend", 1, UiKit.Icons.Legend, true)
+local cargoPanel = newPanel("Cargo", 2, UiKit.Icons.Bag, true)
+local newsPanel = newPanel("News", 3, UiKit.Icons.News, false)
+local zonePanel = newPanel("Zone", 4, UiKit.Icons.Safe, false)
+local gpsPanel = newPanel("Gps", 5, UiKit.Icons.Pin, true)
 -- Em telas baixas só cabem três painéis acima do direcional: ficam os primeiros desta lista
 local PRIORITY = { legendPanel, cargoPanel, newsPanel, gpsPanel, zonePanel }
 local maxPanels = #PRIORITY
-zonePanel.arrow.Text = "S"
 
 local function show(panel: Panel, title: string, info: string, color: Color3)
 	panel.frame.Visible = true
@@ -123,11 +124,13 @@ local function show(panel: Panel, title: string, info: string, color: Color3)
 end
 
 local function fit()
-	local size = gui.AbsoluteSize
-	local short = size.Y < 480
+	local short = UiKit.IsShort(gui.AbsoluteSize)
 	columnScale.Scale = if short then 0.78 else 1
-	column.Position = UDim2.fromOffset(18, if short then 60 else 244)
-	maxPanels = if short then 3 else #PRIORITY
+	local top = if short then 60 else 296
+	column.Position = UDim2.fromOffset(18, top)
+	-- Embaixo ficam o direcional (toque) ou só uma margem
+	local reserved = if UserInputService.TouchEnabled then 210 else 60
+	maxPanels = if short then 3 else math.clamp((UiKit.View(gui).Y - top - reserved) // 52, 2, #PRIORITY)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()
@@ -280,7 +283,7 @@ local function refresh(root: BasePart)
 	local zoneId = player:GetAttribute("SafeZone")
 	local zone = if typeof(zoneId) == "string" then SafeZones.Get(zoneId) else nil
 	if zone then
-		show(zonePanel, zone.name, "Zona segura  •  viaje pelo Mapa", GREEN)
+		show(zonePanel, zone.name, if zoneId == SafeZones.HOME then "Zona segura  •  toque e ache salas" else "Zona segura  •  viaje pelo Mapa", GREEN)
 	else
 		zonePanel.frame.Visible = false
 	end
@@ -337,7 +340,7 @@ local function refresh(root: BasePart)
 			if phase == "soon"
 				then string.format("Desperta em %s  •  %s", clock, tostring(Workspace:GetAttribute("LegendPlace")))
 				else "Escapa em " .. clock,
-			GOLD
+			UiKit.Colors.Special
 		)
 		point(legendPanel, here, legend.current)
 		local health = Workspace:GetAttribute("LegendHealth")

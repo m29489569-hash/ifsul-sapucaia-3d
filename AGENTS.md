@@ -135,7 +135,9 @@ ifsul-sapucaia-3d/
 - **Renascimento** zera só `points`. Os bônus saem de `RebirthRules`; quem tem 0 renascimentos não rouba nem é roubado.
 - **Missões:** o servidor conta com `Missions.Track(player, evento, quantidade, contexto)`. Evento novo precisa existir em `MissionCatalog`.
 - **Interface:** toda tela nova usa `UiKit` (`Window`, `Button`, `Label`, `Bar`, `Skin`, `Fit`). Não crie fonte, cor ou contorno à parte. Janela aberta com `UiKit.Window` já fecha as outras e esconde o HUD. Confira no simulador: celular (`iphone_7`), `vga`, tablet e PC.
-- **Imagens da Creator Store:** o ID do decalque não serve em `ImageLabel`; use o `Texture` de dentro dele.
+- **Imagens da Creator Store:** o ID do decalque não serve em `ImageLabel`; use o `Texture` de dentro dele. Só entre em `UiKit.Icons` o que aparecer com `IsLoaded = true` no Play: imagens restritas ao autor falham para os jogadores.
+- **Tamanho de tela:** `UiKit.AutoScale(gui)` escala o ScreenGui inteiro; dentro dele calcule com `UiKit.View(gui)`, nunca com `AbsoluteSize` direto (divida por `UiKit.ScaleOf`). `IFSulHUD` não usa `AutoScale` por causa do mapa: lá cada janela tem a própria escala.
+- **Controles:** toda ação precisa de botão na tela (toque), tecla e botão do controle; mostre a tecla com `UiKit.KeyHint`.
 - **`Lassoing` é a trava única** de disputa (criatura, lenda ou roubo): bloqueia novo arremesso, loja, viagem e guardar.
 - **Estações:** edite `data/stations.json` e rode `python -m tools.city.place_stations`; rode também sempre que regerar uma cidade.
 - **Testar com 2 jogadores:** `StudioTestService:ExecuteMultiplayerTestAsync(2, args)` no Edit. As janelas abertas não respondem ao MCP, então o roteiro precisa estar em um Script temporário que termina com `EndTest`. `Workspace.LegendNow = true` (servidor, só no Studio) antecipa a lenda.
