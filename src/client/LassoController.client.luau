@@ -543,8 +543,180 @@ end
 -- ===================== Radar =====================
 
 local lastCreatureSeen = os.clock()
+local guidedCreatureId: number? = nil
+local guidePart: BasePart? = nil
+local guideStartAttachment: Attachment? = nil
+local guideEndpoint: Part? = nil
+local guideCoreBeam: Beam? = nil
+local guideGlowBeam: Beam? = nil
+local guideFolder: Folder? = nil
+local guideParts: { BasePart } = {}
+local guideFrames: { CFrame } = {}
 
--- No tutorial o radar guia até a primeira captura (e até outra, se ela for perdida antes de guardar)
+local GUIDE_SPACING = 8
+local GUIDE_MAX_CHEVRONS = 8
+local GUIDE_FLOW = 10
+local GUIDE_HIDDEN = CFrame.new(0, -500, 0)
+local GUIDE_CHEVRON_ANGLE = math.rad(36)
+local GUIDE_CHEVRON_LEN = 0.9
+local GUIDE_CHEVRON_DX = (GUIDE_CHEVRON_LEN * 0.5) * math.sin(GUIDE_CHEVRON_ANGLE)
+local GUIDE_CHEVRON_DZ = (GUIDE_CHEVRON_LEN * 0.5) * math.cos(GUIDE_CHEVRON_ANGLE)
+local GUIDE_LEFT = CFrame.new(-GUIDE_CHEVRON_DX, 0, GUIDE_CHEVRON_DZ) * CFrame.Angles(0, -GUIDE_CHEVRON_ANGLE, 0)
+local GUIDE_RIGHT = CFrame.new(GUIDE_CHEVRON_DX, 0, GUIDE_CHEVRON_DZ) * CFrame.Angles(0, GUIDE_CHEVRON_ANGLE, 0)
+local GUIDE_GOLD = Color3.fromRGB(255, 196, 36)
+local GUIDE_BRIGHT = Color3.fromRGB(255, 224, 72)
+local GUIDE_CREAM = Color3.fromRGB(255, 250, 200)
+
+local function clearTutorialGuide()
+	if guideCoreBeam then
+		guideCoreBeam:Destroy()
+		guideCoreBeam = nil
+	end
+	if guideGlowBeam then
+		guideGlowBeam:Destroy()
+		guideGlowBeam = nil
+	end
+	if guideStartAttachment then
+		guideStartAttachment:Destroy()
+		guideStartAttachment = nil
+	end
+	if guideEndpoint then
+		guideEndpoint:Destroy()
+		guideEndpoint = nil
+	end
+	if guideFolder then
+		guideFolder.Parent = nil
+	end
+	guidePart = nil
+end
+
+local function guideAnchorOf(root: BasePart): (BasePart, Vector3)
+	local character = root.Parent
+	local lowerTorso = if character then character:FindFirstChild("LowerTorso") else nil
+	if lowerTorso and lowerTorso:IsA("BasePart") then
+		return lowerTorso, Vector3.new(0, 0.25, -0.35)
+	end
+	local torso = if character then character:FindFirstChild("Torso") else nil
+	if torso and torso:IsA("BasePart") then
+		return torso, Vector3.new(0, -0.3, -0.45)
+	end
+	return root, Vector3.new(0, -0.35, -0.45)
+end
+
+local function ensureTutorialGuide(root: BasePart)
+	local anchorPart, anchorOffset = guideAnchorOf(root)
+	if guidePart == anchorPart and guideStartAttachment and guideStartAttachment.Parent == anchorPart and guideCoreBeam and guideGlowBeam and guideEndpoint then
+		guideStartAttachment.Position = anchorOffset
+		return
+	end
+	clearTutorialGuide()
+
+	local startAttachment = Instance.new("Attachment")
+	startAttachment.Name = "TutorialGuideStart"
+	startAttachment.Position = anchorOffset
+	startAttachment.Parent = anchorPart
+
+	local endpoint = Instance.new("Part")
+	endpoint.Name = "TutorialGuideEndpoint"
+	endpoint.Size = Vector3.new(0.15, 0.15, 0.15)
+	endpoint.Transparency = 1
+	endpoint.Anchored = true
+	endpoint.CanCollide = false
+	endpoint.CanTouch = false
+	endpoint.CanQuery = false
+	endpoint.CastShadow = false
+	endpoint.Parent = Workspace
+
+	local endAttachment = Instance.new("Attachment")
+	endAttachment.Name = "TutorialGuideEnd"
+	endAttachment.Parent = endpoint
+
+	-- Halo externo dourado com pontas suaves
+	local glow = Instance.new("Beam")
+	glow.Name = "TutorialGuideGlow"
+	glow.Attachment0 = startAttachment
+	glow.Attachment1 = endAttachment
+	glow.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, GUIDE_GOLD),
+		ColorSequenceKeypoint.new(0.5, GUIDE_CREAM),
+		ColorSequenceKeypoint.new(1, GUIDE_GOLD),
+	})
+	glow.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.12, 0.65),
+		NumberSequenceKeypoint.new(0.88, 0.65),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	glow.Width0 = 0.9
+	glow.Width1 = 0.65
+	glow.Segments = 16
+	glow.FaceCamera = true
+	glow.LightEmission = 1
+	glow.LightInfluence = 0
+	glow.ZOffset = -0.05
+	glow.Parent = endpoint
+
+	-- Feixe central fino e brilhante
+	local core = Instance.new("Beam")
+	core.Name = "TutorialGuideCore"
+	core.Attachment0 = startAttachment
+	core.Attachment1 = endAttachment
+	core.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, GUIDE_BRIGHT),
+		ColorSequenceKeypoint.new(0.5, GUIDE_CREAM),
+		ColorSequenceKeypoint.new(1, GUIDE_GOLD),
+	})
+	core.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.95),
+		NumberSequenceKeypoint.new(0.08, 0.12),
+		NumberSequenceKeypoint.new(0.92, 0.1),
+		NumberSequenceKeypoint.new(1, 0.95),
+	})
+	core.Width0 = 0.24
+	core.Width1 = 0.16
+	core.Segments = 16
+	core.FaceCamera = true
+	core.LightEmission = 0.85
+	core.LightInfluence = 0
+	core.Parent = endpoint
+
+	-- Pool de chevrons neon que deslizam da barriga até a criatura
+	if not guideFolder then
+		local folder = Instance.new("Folder")
+		folder.Name = "IFSul_TutorialGuide"
+		for i = 1, GUIDE_MAX_CHEVRONS * 2 do
+			local part = Instance.new("Part")
+			part.Name = "GuideChevron"
+			part.Size = Vector3.new(0.24, 0.14, GUIDE_CHEVRON_LEN)
+			part.Color = GUIDE_BRIGHT
+			part.Material = Enum.Material.Neon
+			part.Transparency = 0.15
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.CFrame = GUIDE_HIDDEN
+			part.Parent = folder
+			guideParts[i] = part
+			guideFrames[i] = GUIDE_HIDDEN
+		end
+		guideFolder = folder
+	end
+
+	guidePart = anchorPart
+	guideStartAttachment = startAttachment
+	guideEndpoint = endpoint
+	guideCoreBeam = core
+	guideGlowBeam = glow
+end
+
+-- No tutorial o jogador segue a linha até a criatura; o radar com seta fica reservado às raras fora dele.
+local function tutorialActive(): boolean
+	local index = player:GetAttribute("Tutorial")
+	return typeof(index) == "number" and TutorialSteps.List[index] ~= nil
+end
+
 local function needsGuide(): boolean
 	local index = player:GetAttribute("Tutorial")
 	local step = if typeof(index) == "number" then TutorialSteps.List[index] else nil
@@ -560,8 +732,10 @@ local function updateRadar(root: BasePart)
 	end
 	local bestScore = math.huge
 	local position: Vector3? = nil
+	local bestId: number? = nil
 	local title, rarity, detail = "", "Comum", ""
 	local guided = needsGuide()
+	local inTutorial = tutorialActive()
 	for _, s in pairs(CreatureRenderer.All()) do
 		if s.mode ~= "fight" and not s.legend then -- a lenda tem painel próprio
 			local distance = ((s.current - root.Position) * FLAT).Magnitude
@@ -575,6 +749,7 @@ local function updateRadar(root: BasePart)
 				if (guided or (veryRare and distance >= RADAR_MIN_DISTANCE)) and score < bestScore then
 					bestScore = score
 					position = s.current
+					bestId = s.id
 					title, rarity = s.species.name, s.species.rarity
 					detail = if m then Mutations.Tag(m) .. "  •  " .. s.species.rarity else s.species.rarity
 				end
@@ -582,17 +757,82 @@ local function updateRadar(root: BasePart)
 		end
 	end
 	if not position then
+		guidedCreatureId = nil
 		LassoHud.SetRadar(nil)
 		return
 	end
-	local offset = (position - root.Position) * FLAT
-	local localOffset = camera.CFrame:VectorToObjectSpace(offset)
-	LassoHud.SetRadar(
-		title,
-		rarity,
-		string.format("%s  •  %d m", detail, math.round(offset.Magnitude * Config.METERS_PER_STUD)),
-		math.atan2(localOffset.X, -localOffset.Z)
-	)
+	if guided then
+		guidedCreatureId = bestId
+		LassoHud.SetRadar(nil)
+	elseif inTutorial then
+		guidedCreatureId = nil
+		LassoHud.SetRadar(nil)
+	else
+		guidedCreatureId = nil
+		local offset = (position - root.Position) * FLAT
+		local localOffset = camera.CFrame:VectorToObjectSpace(offset)
+		LassoHud.SetRadar(
+			title,
+			rarity,
+			string.format("%s  •  %d m", detail, math.round(offset.Magnitude * Config.METERS_PER_STUD)),
+			math.atan2(localOffset.X, -localOffset.Z)
+		)
+	end
+end
+
+local function updateTutorialGuide(root: BasePart)
+	local id = guidedCreatureId
+	if not tutorialActive() or not needsGuide() or not id then
+		clearTutorialGuide()
+		return
+	end
+	local target = CreatureRenderer.Get(id)
+	if not target or target.mode == "fight" then
+		clearTutorialGuide()
+		return
+	end
+	ensureTutorialGuide(root)
+	local height = if target.rig then math.clamp(target.rig.height * 0.52, 1.1, 5.5) else 2.0
+	local endPos = target.current + Vector3.new(0, height, 0)
+	local endpoint = guideEndpoint
+	local startAtt = guideStartAttachment
+	if endpoint then
+		endpoint.Position = endPos
+	end
+	local now = os.clock()
+	if guideGlowBeam then
+		local pulse = math.sin(now * 4) * 0.1
+		guideGlowBeam.Width0 = 0.9 + pulse
+		guideGlowBeam.Width1 = 0.65 + pulse * 0.7
+	end
+	local folder = guideFolder
+	if folder and startAtt then
+		if not folder.Parent then
+			folder.Parent = Workspace
+		end
+		local startPos = startAtt.WorldPosition
+		local delta = endPos - startPos
+		local length = delta.Magnitude
+		local phase = (now * GUIDE_FLOW) % GUIDE_SPACING
+		local dir = if length > 0.1 then delta / length else Vector3.new(0, 0, -1)
+		for i = 1, GUIDE_MAX_CHEVRONS do
+			local dist = phase + (i - 1) * GUIDE_SPACING
+			local a, b = GUIDE_HIDDEN, GUIDE_HIDDEN
+			local alpha = 1
+			if length > 7 and dist > 2.2 and dist < length - 2.2 then
+				local base = CFrame.lookAlong(startPos + dir * dist, dir)
+				a, b = base * GUIDE_LEFT, base * GUIDE_RIGHT
+				local t = dist / length
+				local fade = math.min(t / 0.15, (1 - t) / 0.15, 1)
+				alpha = 1 - 0.88 * fade
+			end
+			guideFrames[i * 2 - 1] = a
+			guideFrames[i * 2] = b
+			guideParts[i * 2 - 1].Transparency = alpha
+			guideParts[i * 2].Transparency = alpha
+		end
+		Workspace:BulkMoveTo(guideParts, guideFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
 end
 
 local function updateHint()
@@ -626,11 +866,13 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 	if not root then
 		RunState.aiming = false
 		marker.Enabled = false
+		clearTutorialGuide()
 		return
 	end
 
 	local current = fight
 	if current then
+		clearTutorialGuide()
 		local creature = CreatureRenderer.Get(current.id)
 		if creature then
 			followCreature(root, creature.current, dt)
@@ -657,6 +899,7 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 
 	local match = duel
 	if match then
+		clearTutorialGuide()
 		local otherRoot = rootOf(match.other)
 		if otherRoot and not match.isVictim then
 			followCreature(root, otherRoot.Position, dt)
@@ -689,6 +932,7 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 		updateRadar(root)
 		updateHint()
 	end
+	updateTutorialGuide(root)
 	local target = if targetId then CreatureRenderer.Get(targetId) else nil
 	if target and target.mode == "fight" then
 		target = nil
