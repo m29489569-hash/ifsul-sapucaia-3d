@@ -12,6 +12,7 @@ local RebirthRules = require(IFSulFolder:WaitForChild("RebirthRules"))
 local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local Cargo = require(script.Parent:WaitForChild("Cargo"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local Tutorial = require(script.Parent:WaitForChild("Tutorial"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
 
 type Profile = PlayerData.Profile
@@ -89,6 +90,7 @@ function Missions.Refresh(player: Player): boolean
 end
 
 function Missions.Track(player: Player, event: string, amount: number, context: MissionCatalog.Context?)
+	Tutorial.Track(player, event, amount)
 	local profile = PlayerData.Get(player)
 	if not profile then
 		return

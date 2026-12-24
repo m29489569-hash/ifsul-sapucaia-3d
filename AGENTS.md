@@ -32,7 +32,9 @@ ifsul-sapucaia-3d/
 │   │   ├── SafeZones.luau          # Câmpus e círculos das estações: onde se guarda, viaja e ninguém rouba
 │   │   ├── StationData.luau        # GERADO por tools/city/place_stations.py (não editar à mão)
 │   │   ├── RoutePath.luau          # Polilinha com distância acumulada (rotas de fuga)
-│   │   ├── ShopCatalog.luau        # Loja de Laços (somente moedas do jogo)
+│   │   ├── ShopCatalog.luau        # Loja: laços, mochilas, tênis e rastros (somente moedas do jogo)
+│   │   ├── RankBoards.luau         # Quadros do ranking e virada da semana
+│   │   ├── TutorialSteps.luau      # Passos e prêmios do tutorial
 │   │   ├── CampusData.luau         # GERADO por tools/sync_campus_data.py (não editar à mão)
 │   │   └── CityMapData.luau        # GERADO por tools/city/sync_city_map_data.py (não editar à mão)
 │   ├── server/                     # -> ServerScriptService.IFSul
@@ -50,7 +52,9 @@ ifsul-sapucaia-3d/
 │   │   ├── RobberyServer.server.luau # Cabo de guerra entre jogadores, perseguição, morte e saída
 │   │   ├── StationServer.server.luau # Abrigos, presença na zona segura, desbloqueio e viagem
 │   │   ├── RoadRoute.luau          # Rotas de fuga e pontos de calçada a partir do grafo viário
-│   │   ├── ShopServer.server.luau  # Compra e troca de laços
+│   │   ├── ShopServer.server.luau  # Compra e troca de itens; publica Lasso, Bag, Shoes e Trail
+│   │   ├── RankServer.server.luau  # OrderedDataStores, ranking do servidor e painel no câmpus
+│   │   ├── Tutorial.luau           # Passos do tutorial contados no servidor
 │   │   ├── CollisionGroups.luau    # Jogadores atravessam uns aos outros e o mobiliário urbano
 │   │   ├── RemoteRegistry.luau     # Criação dos remotes em ReplicatedStorage.IFSul.Remotes
 │   │   ├── CityBuildingKit.luau    # Telhados, portas, janelas e detalhes (malhas Sculta) sobre os prédios dos tiles
@@ -76,6 +80,10 @@ ifsul-sapucaia-3d/
 │       ├── Gps.luau                    # Destino marcado no mapa
 │       ├── AlbumModal.luau             # Álbum de criaturas
 │       ├── GoalsModal.luau             # Janela Metas [J]: missões e renascimento
+│       ├── RankModal.luau              # Janela Ranking [L]
+│       ├── Tutorial.client.luau        # Cartão e seta do tutorial
+│       ├── Quality.client.luau         # Modo leve automático quando o FPS cai (RunState.lite)
+│       ├── Haptics.luau                # Vibração no celular e no controle
 │       └── CampusHUD.client.luau   # HUD institucional, Loja [B], Buscador [G], Mapa [M] e Dia/Noite [N]
 ├── tools/                          # Utilitários Python de manutenção
 │   ├── sync_campus_data.py         # Sincroniza data/*.json -> src/shared/CampusData.luau
@@ -133,6 +141,10 @@ ifsul-sapucaia-3d/
 - **Moedas só ao guardar:** a captura entra em `Cargo` e vira moedas quando `StationServer` vê o jogador em zona segura. Durante um roubo o item sai do perfil da vítima (`Cargo.Contest`) e volta por `Cargo.Settle`: nunca deixe a mesma captura em dois lugares.
 - **Mutação** acompanha a captura em todo lugar (`mutation` na criatura, na carga e no perfil; `"especie:mutacao"` no atributo público `Cargo`). Use `Mutations.Encode/Decode/FullName/Tag`.
 - **Renascimento** zera só `points`. Os bônus saem de `RebirthRules`; quem tem 0 renascimentos não rouba nem é roubado.
+- **Loja:** item novo entra em `ShopCatalog` com preço e renascimentos crescentes dentro do tipo. O que está em uso se lê com `ShopCatalog.WornBy(player, tipo)`; a capacidade da carga, com `ShopCatalog.CapacityOf` (nunca um número fixo). Mochila maior que 6 exige ampliar `RobberyRules.BANK_BONUS` e o limite em `ProfileStore`.
+- **Rankings:** valores saem do perfil (`earned`, `week`, `topKmh`, capturas, renascimentos). Só sessões `saved` são gravadas. O quadro da semana usa um DataStore por semana (`Rank_week_<n>`).
+- **Tutorial:** usa os mesmos eventos de `Missions.Track`. O prêmio até o 4º passo precisa pagar o Tênis de Feira.
+- **Balanceamento:** antes de mudar preço, treino ou exigência do renascimento, simule várias partidas e procure degraus em que o jogador fica parado.
 - **Missões:** o servidor conta com `Missions.Track(player, evento, quantidade, contexto)`. Evento novo precisa existir em `MissionCatalog`.
 - **Interface:** toda tela nova usa `UiKit` (`Window`, `Button`, `Label`, `Bar`, `Skin`, `Fit`). Não crie fonte, cor ou contorno à parte. Janela aberta com `UiKit.Window` já fecha as outras e esconde o HUD. Confira no simulador: celular (`iphone_7`), `vga`, tablet e PC.
 - **Imagens da Creator Store:** o ID do decalque não serve em `ImageLabel`; use o `Texture` de dentro dele. Só entre em `UiKit.Icons` o que aparecer com `IsLoaded = true` no Play: imagens restritas ao autor falham para os jogadores.

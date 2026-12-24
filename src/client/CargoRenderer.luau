@@ -20,6 +20,11 @@ local CargoRenderer = {}
 
 local HIDE_DISTANCE = 600
 local BACK_HEIGHT = 2.7 -- altura de cada criatura carregada, em studs
+local FULL_SIZE_COUNT = 3.6 -- acima disso elas encolhem, para a pilha não passar muito da cabeça
+
+local function sizeFor(count: number): number
+	return BACK_HEIGHT * math.min(1, FULL_SIZE_COUNT / math.max(1, count))
+end
 
 type Entry = {
 	cargo: string,
@@ -106,9 +111,11 @@ local function build(entry: Entry, player: Player, root: BasePart, cargo: string
 	clear(entry)
 	entry.cargo = cargo
 	entry.root = root
-	for _, item in ipairs(CargoRenderer.CargoOf(player)) do
+	local items = CargoRenderer.CargoOf(player)
+	local height = sizeFor(#items)
+	for _, item in ipairs(items) do
 		local rig = CreatureModels.Build(item.species.id, item.mutation)
-		CreatureModels.Scale(rig, BACK_HEIGHT / rig.height)
+		CreatureModels.Scale(rig, height / rig.height)
 		rig.model.Parent = folder
 		table.insert(entry.rigs, rig)
 	end
@@ -118,7 +125,7 @@ local function build(entry: Entry, player: Player, root: BasePart, cargo: string
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "CargoTag"
 	gui.Size = UDim2.fromOffset(220, 40)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 5 + #entry.rigs * BACK_HEIGHT * 0.8, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 5 + #entry.rigs * height * 0.8, 0)
 	gui.LightInfluence = 0
 	gui.AlwaysOnTop = true
 	gui.Adornee = root
@@ -196,7 +203,7 @@ local function update()
 			for i, rig in ipairs(entry.rigs) do
 				rig.model.Parent = if near then folder else nil
 				if near then
-					local lift = -0.3 + (i - 1) * BACK_HEIGHT * 0.78
+					local lift = -0.3 + (i - 1) * sizeFor(#entry.rigs) * 0.78
 					CreatureModels.Pose(
 						rig,
 						root.CFrame * CFrame.new(0, lift, 1.5) * CFrame.Angles(math.rad(-8), 0, 0),

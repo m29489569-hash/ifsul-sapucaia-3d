@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
@@ -32,6 +33,16 @@ for _, key in ipairs({ Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.Key
 	local binding = Instance.new("InputBinding")
 	binding.KeyCode = key
 	binding.Parent = walkAction
+end
+
+local autoAction = Instance.new("InputAction")
+autoAction.Name = "AutoRun"
+autoAction.Type = Enum.InputActionType.Bool
+autoAction.Parent = inputContext
+for _, key in ipairs({ Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }) do
+	local binding = Instance.new("InputBinding")
+	binding.KeyCode = key
+	binding.Parent = autoAction
 end
 
 local controls: any = nil
@@ -165,6 +176,48 @@ end
 player:GetAttributeChangedSignal("DataStatus"):Connect(refreshDataStatus)
 refreshDataStatus()
 
+-- ===================== Corrida automática =====================
+
+-- Corre para onde a câmera olha, sem precisar segurar o direcional. No toque fica acima do botão de pular.
+local autoButton = Instance.new("TextButton")
+autoButton.Name = "AutoButton"
+autoButton.AnchorPoint = Vector2.new(0.5, 0.5)
+autoButton.Size = UDim2.fromOffset(58, 58)
+autoButton.Text = ""
+autoButton.Parent = gui
+UiKit.Skin(autoButton, 29, 3, 4)
+UiKit.CenterIcon(autoButton, UiKit.Icons.Speed, 0.74).Position = UDim2.fromScale(0.5, 0.38)
+local autoText = UiKit.Label(autoButton, "AUTO", 14)
+autoText.AnchorPoint = Vector2.new(0.5, 1)
+autoText.Position = UDim2.new(0.5, 0, 1, -6)
+autoText.Size = UDim2.new(1, 0, 0, 14)
+
+local function setAuto(on: boolean)
+	RunState.auto = on
+	autoButton.BackgroundColor3 = if on then UiKit.Colors.Good else UiKit.Colors.Slate
+end
+setAuto(false)
+local function fitAuto()
+	-- O botão de pular do Roblox tem dois tamanhos e não acompanha a nossa escala
+	local size = gui.AbsoluteSize
+	local scale = UiKit.ScaleFor(size)
+	autoButton.Position = if math.min(size.X, size.Y) > 500
+		then UDim2.new(1, -110 / scale, 1, -250 / scale)
+		else UDim2.new(1, -60 / scale, 1, -128 / scale)
+	autoButton.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitAuto)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fitAuto)
+fitAuto()
+autoButton.Activated:Connect(function()
+	setAuto(not RunState.auto)
+end)
+autoAction.Pressed:Connect(function()
+	if not UserInputService:GetFocusedTextBox() then
+		setAuto(not RunState.auto)
+	end
+end)
+
 -- ===================== Chão de segurança =====================
 
 -- Em alta velocidade o próximo quarteirão pode ainda não ter chegado: este piso invisível evita a queda no vazio.
@@ -213,6 +266,17 @@ end
 
 local function runStep(humanoid: Humanoid, root: BasePart, dt: number)
 	local direction = humanoid.MoveDirection * FLAT
+	local camera = Workspace.CurrentCamera
+	if RunState.auto and camera then
+		local look = camera.CFrame.LookVector * FLAT
+		look = if look.Magnitude > 0.05 then look.Unit else heading
+		if direction.Magnitude < 0.1 then
+			direction = look
+			humanoid:Move(look, false)
+		elseif look:Dot(direction.Unit) < -0.6 then
+			setAuto(false) -- puxou para trás: quer parar
+		end
+	end
 	if direction.Magnitude < 0.1 then
 		cruise = 0
 		heading = Vector3.zero
@@ -255,6 +319,9 @@ RunService:BindToRenderStep("LacoRun", Enum.RenderPriority.Character.Value + 1, 
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		RunState.speed = 0
+		if RunState.auto then
+			setAuto(false)
+		end
 		return
 	end
 	safetyFloor.Position = Vector3.new(root.Position.X, -2.6, root.Position.Z)

@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local SpeedCurve = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("SpeedCurve"))
+local RankBoards = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("RankBoards"))
 local ProfileStore = require(script.Parent:WaitForChild("ProfileStore"))
 
 export type Profile = ProfileStore.Profile
@@ -147,6 +148,23 @@ end
 
 function PlayerData.AddCoins(player: Player, amount: number)
 	player:SetAttribute("Coins", math.max(0, math.floor(getCoinsAttribute(player) + amount)))
+	local profile = profiles[player]
+	if profile and amount > 0 then
+		profile.earned += math.floor(amount)
+		local week = RankBoards.Week(os.time())
+		if profile.week.id ~= week then
+			profile.week = { id = week, coins = 0 }
+		end
+		profile.week.coins += math.floor(amount)
+	end
+end
+
+function PlayerData.CountCatches(profile: Profile): number
+	local total = 0
+	for _, rec in pairs(profile.catches) do
+		total += rec.count
+	end
+	return total
 end
 
 function PlayerData.CountSpecies(profile: Profile): number
@@ -184,6 +202,7 @@ function PlayerData.PublishSpeed(player: Player, profile: Profile)
 	local maxSpeed = SpeedCurve.MaxSpeed(profile.points)
 	player:SetAttribute("Points", profile.points)
 	player:SetAttribute("MaxSpeed", maxSpeed)
+	profile.topKmh = math.max(profile.topKmh, SpeedCurve.ToKmh(maxSpeed))
 	local stats = player:FindFirstChild("leaderstats")
 	local stat = if stats then stats:FindFirstChild("km/h") else nil
 	if stat and stat:IsA("IntValue") then
@@ -202,10 +221,7 @@ function PlayerData.PublishProgress(player: Player)
 	player:SetAttribute("Rebirths", profile.rebirths)
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
-		local total = 0
-		for _, rec in pairs(profile.catches) do
-			total += rec.count
-		end
+		local total = PlayerData.CountCatches(profile)
 		for name, value in pairs({ Capturas = total, Renasc = profile.rebirths }) do
 			local stat = stats:FindFirstChild(name)
 			if stat and stat:IsA("IntValue") then

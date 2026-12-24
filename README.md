@@ -32,6 +32,9 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 - ✨ **Mutações:** qualquer criatura pode aparecer como Filhote, Gigante, Ouro, Raio ou Arco-íris, valendo de 1,5 a 15 vezes mais.
 - 🔁 **Renascimento:** com velocidade e espécies suficientes, volte aos 28 km/h em troca de bônus permanentes de treino, moedas e chance de mutação.
 - 🎯 **Missões do dia:** três por dia, com prêmio extra por completar todas e por dias seguidos.
+- 🛒 **Loja:** laços, mochilas (de 3 a 6 capturas por vez), tênis que aceleram o treino e rastros coloridos, tudo só com moedas ganhas no jogo.
+- 🏆 **Rankings:** moedas da semana, velocidade, capturas e renascimentos, do mundo todo ou só do servidor, na janela e no painel do câmpus.
+- 🎓 **Tutorial e celular:** cinco passos com prêmio para quem começa, corrida automática, vibração e modo leve automático em aparelhos mais fracos.
 - 🤖 **Arquitetura preparada para agentes de IA:** manifesto padrão `default.project.json` (compatível com Rojo), dados desacoplados em `data/*.json`, script de sincronização automática `tools/sync_campus_data.py` e manual operacional completo em [`AGENTS.md`](AGENTS.md).
 
 ---
@@ -54,7 +57,9 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 | `Shift` / `L2` (segurar) | Andar devagar dentro dos prédios |
 | `C` / direcional para cima | Abrir o **Álbum de criaturas** |
 | `J` / direcional para baixo | Abrir as **Metas** (missões do dia e renascimento) |
-| `B` / direcional para a direita | Abrir a **Loja de Laços** |
+| `B` / direcional para a direita | Abrir a **Loja** |
+| `L` / `X` do controle | Abrir o **Ranking** |
+| `R` / `L1` / botão **AUTO** | Ligar ou desligar a corrida automática (vai para onde a câmera olha) |
 | `G` / tocar no painel do IFSul | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + ida direta, só dentro do câmpus) |
 | `M` / direcional para a esquerda | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, viagem entre estações e GPS) |
 | `N` / `Y` / botão da lua | Alternar ciclo **Dia / Noite** (ativa iluminação dos postes e interiores) |

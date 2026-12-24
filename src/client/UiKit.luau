@@ -53,6 +53,7 @@ UiKit.Icons = {
 	Sun = "rbxassetid://13712658378",
 	Globe = "rbxassetid://131723927591789",
 	Center = "rbxassetid://77685586438234",
+	Trail = "rbxassetid://104685763320595",
 	Arrow = "rbxassetid://16704091749", -- aponta para cima
 }
 
@@ -118,13 +119,15 @@ function UiKit.Image(parent: Instance, icon: string, size: UDim2, position: UDim
 end
 
 -- Grade que ocupa a largura toda: tantas colunas quantas couberem, esticadas para não sobrar espaço dos lados
-function UiKit.FillGrid(area: ScrollingFrame, layout: UIGridLayout, minWidth: number, height: number)
+function UiKit.FillGrid(area: ScrollingFrame, layout: UIGridLayout, minWidth: number, height: number, shortHeight: number?)
 	local function fit()
+		local layer = area:FindFirstAncestorWhichIsA("LayerCollector")
+		local tall = if shortHeight and layer and UiKit.IsShort(layer.AbsoluteSize) then shortHeight else height
 		local gap = layout.CellPadding.X.Offset
 		local width = area.AbsoluteWindowSize.X / UiKit.ScaleOf(area) - 14 -- folga para contorno e barra de rolagem
 		if width > minWidth then
 			local columns = (width + gap) // (minWidth + gap)
-			layout.CellSize = UDim2.fromOffset(math.floor((width - gap * (columns - 1)) / columns), height)
+			layout.CellSize = UDim2.fromOffset(math.floor((width - gap * (columns - 1)) / columns), tall)
 		end
 	end
 	area:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(fit)

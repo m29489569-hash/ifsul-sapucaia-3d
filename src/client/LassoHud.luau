@@ -108,13 +108,17 @@ lassoButton.Size = UDim2.fromOffset(92, 92)
 lassoButton.Position = UDim2.new(1, -120, 1, -96)
 lassoButton.BackgroundColor3 = UiKit.Colors.Orange
 lassoButton.Text = ""
-lassoButton.Visible = UserInputService.TouchEnabled
 lassoButton.Parent = gui
 UiKit.Skin(lassoButton, 46, 3.5, 6)
 UiKit.CenterIcon(lassoButton, UiKit.Icons.Lasso, 0.86)
 local lassoText = label(lassoButton, UDim2.fromScale(1, 1), UDim2.new(), 21)
 lassoText.Text = "LAÇAR"
 LassoHud.Button = lassoButton
+local function refreshTouch()
+	lassoButton.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshTouch)
+refreshTouch()
 
 -- ===================== Barra de força =====================
 
@@ -268,6 +272,7 @@ local toastToken = 0
 -- Em telas baixas os dois ficam à direita da coluna de painéis e à esquerda do botão LAÇAR.
 local PANELS_RIGHT = 232
 local catchCard: Frame? = nil
+local tutorialOpen = false
 local function cardScale(): number
 	local size = UiKit.View(gui)
 	return if UiKit.IsShort(gui.AbsoluteSize) then math.min(0.65, (size.X - 222 - PANELS_RIGHT) / 306) else 1
@@ -276,7 +281,7 @@ local function placeOverlays()
 	local size = UiKit.View(gui)
 	local short = UiKit.IsShort(gui.AbsoluteSize)
 	local centerX = if short then (PANELS_RIGHT + size.X - 10) * 0.5 else size.X * 0.5
-	local y = if short then 118 else size.Y * 0.32
+	local y = if short then (if tutorialOpen then 121 else 118) else size.Y * 0.32
 	local card = catchCard
 	if card then
 		local half = 125 * cardScale()
@@ -286,9 +291,21 @@ local function placeOverlays()
 		centerX = cardX
 		y = cardY + half + (if short then 16 else 26)
 	end
-	toast.TextSize = if not short then 28 elseif card then 15 else 17
+	toast.TextSize = if not short then 28 elseif card or tutorialOpen then 15 else 17
 	toast.Position = UDim2.fromOffset(centerX, y)
 	toast.Size = UDim2.fromOffset(if not short then math.max(size.X - 600, 300) elseif card then size.X - PANELS_RIGHT - 230 else size.X - PANELS_RIGHT - 20, if short then 40 else 64)
+end
+
+-- O cartão do tutorial fica no lugar da dica e empurra os avisos um pouco para baixo
+function LassoHud.SetTutorial(open: boolean)
+	if open ~= tutorialOpen then
+		tutorialOpen = open
+		placeOverlays()
+	end
+end
+
+function LassoHud.IsCatchOpen(): boolean
+	return catchCard ~= nil
 end
 
 function LassoHud.Toast(message: string, color: Color3?, seconds: number?)
@@ -416,8 +433,8 @@ local function fit()
 	-- No celular o painel de disputa ocupa o lugar do radar, longe dos painéis e dos botões da esquerda
 	fight.AnchorPoint = Vector2.new(if short then 1 else 0.5, 0)
 	fight.Position = if short then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 64 else 70)
-	-- 396: até onde vai a fileira de botões do topo no celular
-	fightScale.Scale = if corner then math.min(0.78, (size.X - 396) / 400) else math.min(1, (size.X - 24) / 400)
+	-- 426: até onde vai a fileira de botões do topo no celular
+	fightScale.Scale = if corner then math.min(0.78, (size.X - 426) / 400) else math.min(1, (size.X - 24) / 400)
 	charge.Size = UDim2.fromOffset(math.clamp(size.X * 0.32, 190, 300), 24)
 	charge.Position = UDim2.new(0.5, 0, 1, if short then -92 else -128)
 	-- O botão de pular dos tablets é maior e não acompanha a nossa escala: o de laçar fica ao lado dele

@@ -13,8 +13,10 @@ local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
+local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
+local Haptics = require(script.Parent:WaitForChild("Haptics"))
 local Gps = require(script.Parent:WaitForChild("Gps"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
@@ -126,10 +128,10 @@ end
 local function fit()
 	local short = UiKit.IsShort(gui.AbsoluteSize)
 	columnScale.Scale = if short then 0.78 else 1
-	local top = if short then 60 else 296
+	local top = if short then 60 else 328
 	column.Position = UDim2.fromOffset(18, top)
 	-- Embaixo ficam o direcional (toque) ou só uma margem
-	local reserved = if UserInputService.TouchEnabled then 210 else 60
+	local reserved = if UserInputService.TouchEnabled then 210 / math.min(1, UiKit.ScaleFor(gui.AbsoluteSize)) else 60
 	maxPanels = if short then 3 else math.clamp((UiKit.View(gui).Y - top - reserved) // 52, 2, #PRIORITY)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -208,6 +210,9 @@ local NOTICES: { [string]: (data: any) -> (string, Color3, number) } = {
 	mission = function(data)
 		return string.format("Missão concluída: %s!", data.text), GREEN, 3
 	end,
+	tutorial = function(data)
+		return if data.done then string.format("Tutorial completo! +%d moedas. Boa caçada!", data.coins) else string.format("Muito bem! +%d moedas", data.coins), GREEN, 2.6
+	end,
 	finder = function()
 		return "O buscador só funciona dentro do câmpus", YELLOW, 2.4
 	end,
@@ -220,8 +225,10 @@ noticeRE.OnClientEvent:Connect(function(kind: string, data: any)
 		LassoHud.Toast(message, color, seconds)
 		if color == RED then
 			badSound:Play()
+			Haptics.Play("hit")
 		elseif color == GREEN then
 			goodSound:Play()
+			Haptics.Play("good")
 		end
 	end
 end)
@@ -301,7 +308,7 @@ local function refresh(root: BasePart)
 				"%s %d/%d  •  vale %d moedas",
 				if chased then "PERSEGUIDO!" else "Costas",
 				#cargo,
-				RobberyRules.MAX_CARGO,
+				ShopCatalog.CapacityOf(player),
 				math.round((if typeof(value) == "number" then value else 0) * RobberyRules.BankBonus(#cargo))
 			),
 			if chased then RED else GREEN

@@ -20,6 +20,7 @@ local Config = require(IFSulFolder:WaitForChild("Config"))
 local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
 local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
+local TutorialSteps = require(IFSulFolder:WaitForChild("TutorialSteps"))
 local CityMapModal = require(script.Parent:WaitForChild("CityMapModal"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local remotes = IFSulFolder:WaitForChild("Remotes")
@@ -111,25 +112,12 @@ local mapBtn = UiKit.MenuButton(menu, "MapButton", "Mapa", UiKit.Colors.Main, Ui
 UiKit.KeyHint(shopBtn, Enum.KeyCode.B, Enum.KeyCode.DPadRight)
 UiKit.KeyHint(mapBtn, Enum.KeyCode.M, Enum.KeyCode.DPadLeft)
 
--- Dia ou noite: barra com nome nas telas altas, só o ícone na fileira do celular
-local timeBtn = Instance.new("TextButton")
-timeBtn.Name = "TimeButton"
-timeBtn.LayoutOrder = 3
-timeBtn.Text = ""
-timeBtn.Parent = topLeftHud
-UiKit.Skin(timeBtn, 12, 3, 4)
-UiKit.Shine(timeBtn, 12)
-local timeIcon = UiKit.Image(timeBtn, UiKit.Icons.Moon, UDim2.new(), UDim2.new())
-timeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-local timeLbl = UiKit.Label(timeBtn, "", 19)
-timeLbl.Position = UDim2.fromOffset(46, 0)
-timeLbl.Size = UDim2.new(1, -54, 1, -3)
-timeLbl.TextXAlignment = Enum.TextXAlignment.Left
+local timeBtn = UiKit.MenuButton(menu, "TimeButton", "", UiKit.Colors.Slate, UiKit.Icons.Moon, 6)
 UiKit.KeyHint(timeBtn, Enum.KeyCode.N, Enum.KeyCode.ButtonY)
 local function refreshTimeButton(night: boolean)
-	timeBtn.BackgroundColor3 = if night then UiKit.Colors.Main else UiKit.Colors.Slate
-	timeIcon.Image = if night then UiKit.Icons.Sun else UiKit.Icons.Moon
-	timeLbl.Text = if night then "Virar dia" else "Virar noite"
+	timeBtn.BackgroundColor3 = if night then UiKit.Colors.Main else UiKit.Colors.Slate;
+	(timeBtn:FindFirstChild("Icon") :: ImageLabel).Image = if night then UiKit.Icons.Sun else UiKit.Icons.Moon;
+	(timeBtn:FindFirstChild("Label") :: TextLabel).Text = if night then "Dia" else "Noite"
 end
 refreshTimeButton(false)
 
@@ -138,14 +126,14 @@ topLeftScale.Parent = topLeftHud
 local function applyTopLeftLayout()
 	local short = UiKit.IsShort(screenGui.AbsoluteSize)
 	local scale = UiKit.ScaleFor(screenGui.AbsoluteSize)
-	local pill = if short then Vector2.new(104, 38) else Vector2.new(158, 46)
-	local cell = if short then 46 else 74
-	local gap = if short then 7 else 10
+	local pill = if short then Vector2.new(96, 38) else Vector2.new(158, 46)
+	local cell = if short then 45 else 74
+	local gap = if short then 6 else 10
 	topLeftScale.Scale = scale
 	topLeftHud.Position = UDim2.fromOffset((if short then 14 else 18) * scale, (if short then 6 else 12) * scale)
 	topLeftLayout.FillDirection = if short then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	topLeftLayout.VerticalAlignment = if short then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top
-	topLeftLayout.Padding = UDim.new(0, if short then 8 else 13)
+	topLeftLayout.Padding = UDim.new(0, if short then 7 else 13)
 	coinCounter.Size = UDim2.fromOffset(pill.X, pill.Y)
 	coinIcon.Size = UDim2.fromOffset(pill.Y * 0.8, pill.Y * 0.8)
 	coinIcon.Position = UDim2.new(0, 6, 0.5, -2)
@@ -154,12 +142,8 @@ local function applyTopLeftLayout()
 	coinLbl.TextSize = if short then 19 else 25
 	menuGrid.CellSize = UDim2.fromOffset(cell, cell)
 	menuGrid.CellPadding = UDim2.fromOffset(gap, gap)
-	menuGrid.FillDirectionMaxCells = if short then 4 else 2
-	menu.Size = if short then UDim2.fromOffset(cell * 4 + gap * 3, cell) else UDim2.fromOffset(cell * 2 + gap, cell * 2 + gap)
-	timeBtn.Size = if short then UDim2.fromOffset(cell, cell) else UDim2.fromOffset(158, 38)
-	timeIcon.Size = if short then UDim2.fromOffset(34, 34) else UDim2.fromOffset(32, 32)
-	timeIcon.Position = if short then UDim2.new(0.5, 0, 0.5, -2) else UDim2.new(0, 26, 0.5, -2)
-	timeLbl.Visible = not short
+	menuGrid.FillDirectionMaxCells = if short then 6 else 2
+	menu.Size = if short then UDim2.fromOffset(cell * 6 + gap * 5, cell) else UDim2.fromOffset(cell * 2 + gap, cell * 3 + gap * 2)
 end
 screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyTopLeftLayout)
 applyTopLeftLayout()
@@ -454,9 +438,9 @@ modalBackdrop.Activated:Connect(function()
 end)
 
 -- ============================================================================
--- LOJA DE LAÇOS (MOEDAS)
+-- LOJA (MOEDAS)
 -- ============================================================================
-local shop = UiKit.Window(screenGui, "Shop", "Loja de Laços", UiKit.Colors.Bad, UiKit.Icons.Shop, Vector2.new(800, 560))
+local shop = UiKit.Window(screenGui, "Shop", "Loja", UiKit.Colors.Bad, UiKit.Icons.Shop, Vector2.new(800, 560))
 local shopBackdrop, shopModal, shopCloseBtn = shop.backdrop, shop.content, shop.close
 
 local shopBalancePill = Instance.new("Frame")
@@ -483,8 +467,8 @@ shopBalanceLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 -- Grade de itens
 local shopGridFrame = Instance.new("ScrollingFrame")
-shopGridFrame.Size = UDim2.new(1, -16, 1, -46)
-shopGridFrame.Position = UDim2.fromOffset(8, 6)
+shopGridFrame.Size = UDim2.new(1, -16, 1, -88)
+shopGridFrame.Position = UDim2.fromOffset(8, 48)
 shopGridFrame.BackgroundTransparency = 1
 shopGridFrame.ScrollBarThickness = 6
 shopGridFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -503,17 +487,19 @@ local shopGridPad = Instance.new("UIPadding")
 shopGridPad.PaddingTop = UDim.new(0, 5)
 shopGridPad.PaddingBottom = UDim.new(0, 8)
 shopGridPad.Parent = shopGridFrame
-UiKit.FillGrid(shopGridFrame, shopGridLayout, 218, 178)
+UiKit.FillGrid(shopGridFrame, shopGridLayout, 218, 178, 118)
 
 -- Barra de status / feedback
-local shopToast = UiKit.Label(shopModal, "Capture criaturas para ganhar moedas e comprar laços melhores.", 15, UiKit.Colors.Soft)
+local shopToast = UiKit.Label(shopModal, "Capture criaturas e guarde para ganhar moedas.", 15, UiKit.Colors.Soft)
 shopToast.AnchorPoint = Vector2.new(0, 1)
 shopToast.Position = UDim2.new(0, 10, 1, -6)
 shopToast.Size = UDim2.new(1, -20, 0, 26)
 shopToast.TextTruncate = Enum.TextTruncate.AtEnd
 
+
 local ownedSet: { [string]: boolean } = {}
-local equippedId = ""
+local worn: { [string]: string } = {}
+local shopKind = "lasso"
 local isPurchasing = false
 
 local function setShopToast(msg: string, isOk: boolean?)
@@ -534,12 +520,59 @@ local function applyShopState(res: any)
 			ownedSet[oid] = true
 		end
 	end
-	if typeof(res.equipped) == "string" then
-		equippedId = res.equipped
+	if typeof(res.worn) == "table" then
+		worn = res.worn
 	end
 end
 
+local SHOP_ICONS = { lasso = UiKit.Icons.Lasso, bag = UiKit.Icons.Bag, shoes = UiKit.Icons.Speed, trail = UiKit.Icons.Trail }
+local shopTabs: { [string]: TextButton } = {}
 local rebuildShopGrid: () -> ()
+
+local shopTabBar = Instance.new("Frame")
+shopTabBar.Name = "Tabs"
+shopTabBar.Position = UDim2.fromOffset(10, 9)
+shopTabBar.Size = UDim2.new(1, -20, 0, 36)
+shopTabBar.BackgroundTransparency = 1
+shopTabBar.Parent = shopModal
+local shopTabLayout = Instance.new("UIListLayout")
+shopTabLayout.FillDirection = Enum.FillDirection.Horizontal
+shopTabLayout.Padding = UDim.new(0, 6)
+shopTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+shopTabLayout.Parent = shopTabBar
+for order, kind in ipairs(ShopCatalog.Kinds) do
+	local b = UiKit.Button(shopTabBar, "", UiKit.Colors.Slate, 16)
+	b.Name = kind.id
+	b.LayoutOrder = order
+	b.Size = UDim2.new(1 / #ShopCatalog.Kinds, -5, 1, 0)
+	UiKit.IconText(b, SHOP_ICONS[kind.id], kind.name, 16).Size = UDim2.new(1, 0, 1, -3)
+	shopTabs[kind.id] = b
+	b.Activated:Connect(function()
+		shopKind = kind.id
+		shopToast.Text = ""
+		shopGridFrame.CanvasPosition = Vector2.zero
+		rebuildShopGrid()
+	end)
+end
+-- No celular tudo encolhe para o botão de comprar aparecer sem rolar
+local shopShort = false
+local function fitShop()
+	shopShort = UiKit.IsShort(screenGui.AbsoluteSize)
+	shopGridFrame.Position = UDim2.fromOffset(8, if shopShort then 38 else 48)
+	shopGridFrame.Size = UDim2.new(1, -16, 1, if shopShort then -64 else -88)
+	shopToast.Position = UDim2.new(0, 10, 1, if shopShort then -3 else -6)
+	shopToast.Size = UDim2.new(1, -20, 0, if shopShort then 22 else 26)
+	shopTabBar.Position = UDim2.fromOffset(10, if shopShort then 5 else 9)
+	shopTabBar.Size = UDim2.new(1, -20, 0, if shopShort then 32 else 36)
+end
+fitShop()
+screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	fitShop()
+	if shopBackdrop.Visible then
+		rebuildShopGrid()
+	end
+end)
+
 rebuildShopGrid = function()
 	for _, child in ipairs(shopGridFrame:GetChildren()) do
 		if child:IsA("Frame") then
@@ -551,9 +584,17 @@ rebuildShopGrid = function()
 	local currentCoins = if typeof(rawCoins) == "number" then rawCoins else 0
 	shopBalanceLbl.Text = formatCoins(currentCoins)
 
+	for id, tabButton in pairs(shopTabs) do
+		tabButton.BackgroundColor3 = if id == shopKind then UiKit.Colors.Bad else UiKit.Colors.Slate
+	end
+	local rebirths = tonumber(player:GetAttribute("Rebirths")) or 0
 	for idx, item in ipairs(ShopCatalog.Items) do
+		if item.kind ~= shopKind then
+			continue
+		end
 		local owned = ownedSet[item.id] == true
-		local equipped = equippedId == item.id
+		local equipped = ShopCatalog.Resolve(item.kind, worn[item.kind]).id == item.id
+		local locked = not owned and rebirths < item.rebirths
 
 		local card = Instance.new("Frame")
 		card.Name = "Card_" .. item.id
@@ -562,26 +603,32 @@ rebuildShopGrid = function()
 		card.Parent = shopGridFrame
 		UiKit.Skin(card, 14, 3, 5)
 
-		-- Laço sobre a cor real da corda
+		-- Laço sobre a cor real da corda; rastro mostra as próprias cores
 		local iconBox = Instance.new("Frame")
-		iconBox.Size = UDim2.fromOffset(48, 48)
-		iconBox.Position = UDim2.fromOffset(10, 10)
-		iconBox.BackgroundColor3 = item.ropeColor
+		iconBox.Size = if shopShort then UDim2.fromOffset(40, 40) else UDim2.fromOffset(48, 48)
+		iconBox.Position = if shopShort then UDim2.fromOffset(9, 7) else UDim2.fromOffset(10, 10)
+		iconBox.BackgroundColor3 = if item.kind == "lasso" then item.ropeColor elseif item.kind == "trail" then Color3.new(1, 1, 1) else UiKit.Colors.Dark
 		iconBox.Parent = card
 		UiKit.Corner(iconBox, 10)
 		UiKit.Outline(iconBox, 2)
 
-		UiKit.CenterIcon(iconBox, UiKit.Icons.Lasso, 1.1)
+		if item.kind == "trail" then
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = ShopCatalog.TrailSequence(item) or ColorSequence.new(Color3.fromRGB(80, 180, 255), Color3.fromRGB(196, 110, 255))
+			gradient.Rotation = 45
+			gradient.Parent = iconBox
+		end
+		UiKit.CenterIcon(iconBox, SHOP_ICONS[item.kind], if item.kind == "trail" then 0.8 else 1.1)
 
 		local nameLbl = UiKit.Label(card, item.name, 18)
 		nameLbl.Size = UDim2.new(1, -74, 0, 24)
-		nameLbl.Position = UDim2.fromOffset(66, 10)
+		nameLbl.Position = UDim2.fromOffset(if shopShort then 58 else 66, if shopShort then 5 else 10)
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 		local rarityLbl = UiKit.Label(card, item.rarity, 15, UiKit.Shade(item.accentColor, 0.35))
 		rarityLbl.Size = UDim2.new(1, -74, 0, 18)
-		rarityLbl.Position = UDim2.fromOffset(66, 36)
+		rarityLbl.Position = UDim2.fromOffset(if shopShort then 58 else 66, if shopShort then 28 else 36)
 		rarityLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 		local statsLbl = UiKit.Label(card, ShopCatalog.DescribeStats(item), 15)
@@ -589,6 +636,12 @@ rebuildShopGrid = function()
 		statsLbl.Position = UDim2.fromOffset(12, 66)
 		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
 		statsLbl.TextYAlignment = Enum.TextYAlignment.Top
+		if shopShort then
+			statsLbl.Text = string.gsub(statsLbl.Text, "\n", " • ")
+			statsLbl.Size = UDim2.new(1, -20, 0, 18)
+			statsLbl.Position = UDim2.fromOffset(10, 51)
+			UiKit.Fit(statsLbl, 14, 9)
+		end
 
 		local canAfford = currentCoins >= item.coinPrice
 		local actionBtn = UiKit.Button(
@@ -597,13 +650,17 @@ rebuildShopGrid = function()
 			if equipped
 				then UiKit.Colors.Dark
 				elseif owned then UiKit.Colors.Gold
+				elseif locked then UiKit.Colors.Dark
 				elseif canAfford then UiKit.Colors.Good
 				else UiKit.Colors.Slate,
 			18
 		)
-		actionBtn.Size = UDim2.new(1, -20, 0, 36)
-		actionBtn.Position = UDim2.new(0, 10, 1, -46)
-		if not owned then
+		actionBtn.Size = UDim2.new(1, -20, 0, if shopShort then 34 else 36)
+		actionBtn.Position = UDim2.new(0, 10, 1, if shopShort then -42 else -46)
+		if locked then
+			local text = string.format("%d renascimento%s", item.rebirths, if item.rebirths == 1 then "" else "s")
+			UiKit.IconText(actionBtn, UiKit.Icons.Lock, text, 15).Size = UDim2.new(1, 0, 1, -3)
+		elseif not owned then
 			UiKit.IconText(actionBtn, UiKit.Icons.Coin, formatCoins(item.coinPrice), 19).Size = UDim2.new(1, 0, 1, -3)
 		end
 
@@ -633,6 +690,11 @@ local function setShopVisible(visible: boolean)
 	end
 	shopBackdrop.Visible = visible
 	if visible then
+		-- No passo do tutorial a loja já abre na aba certa
+		local step = TutorialSteps.List[tonumber(player:GetAttribute("Tutorial")) or 0]
+		if step and step.id == "buy" then
+			shopKind = "shoes"
+		end
 		modalBackdrop.Visible = false
 		rebuildShopGrid()
 	end
@@ -657,11 +719,13 @@ shopBackdrop.Activated:Connect(function()
 	setShopVisible(false)
 end)
 
-player:GetAttributeChangedSignal("Coins"):Connect(function()
-	if shopBackdrop.Visible then
-		rebuildShopGrid()
-	end
-end)
+for _, attribute in ipairs({ "Coins", "Rebirths" }) do
+	player:GetAttributeChangedSignal(attribute):Connect(function()
+		if shopBackdrop.Visible then
+			rebuildShopGrid()
+		end
+	end)
+end
 
 -- Carrega os laços já comprados quando o progresso salvo terminar de carregar
 task.spawn(function()

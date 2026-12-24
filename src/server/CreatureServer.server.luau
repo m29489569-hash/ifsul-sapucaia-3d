@@ -250,9 +250,11 @@ local function startFight(player: Player, c: Creature, playerPosition: Vector3, 
 	local profile = PlayerData.Get(player)
 	local playerSpeed = SpeedCurve.MaxSpeed(if profile then profile.points else 0)
 	local sp = c.species
+	-- A primeira captura da vida é mais fácil: serve para aprender a segurar e soltar
+	local first = profile ~= nil and next(profile.catches) == nil
 	local params = LassoMath.NewParams(
-		sp.power * (if m then m.power else 1),
-		sp.stamina,
+		sp.power * (if m then m.power else 1) * (if first then 0.65 else 1),
+		sp.stamina * (if first then 0.75 else 1),
 		flee,
 		playerSpeed,
 		lasso.strength,

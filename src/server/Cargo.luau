@@ -8,6 +8,7 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
+local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local ProfileStore = require(script.Parent:WaitForChild("ProfileStore"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
@@ -47,7 +48,7 @@ function Cargo.Publish(player: Player)
 end
 
 function Cargo.IsFull(player: Player): boolean
-	return #Cargo.List(player) + (if contested[player] then 1 else 0) >= RobberyRules.MAX_CARGO
+	return #Cargo.List(player) + (if contested[player] then 1 else 0) >= ShopCatalog.CapacityOf(player)
 end
 
 function Cargo.Add(player: Player, item: Item): boolean

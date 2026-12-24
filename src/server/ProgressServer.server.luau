@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
+local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CollisionGroups = require(script.Parent:WaitForChild("CollisionGroups"))
 local Missions = require(script.Parent:WaitForChild("Missions"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -119,7 +120,7 @@ local function sample(player: Player, now: number)
 	local trail = root:FindFirstChild("SpeedTrail")
 	if trail and trail:IsA("Trail") then
 		trail.Enabled = speed > 24 and speed < allowed * 2
-		trail.Color = ColorSequence.new(SpeedCurve.TrailColor(maxSpeed))
+		trail.Color = ShopCatalog.TrailSequence(ShopCatalog.WornBy(player, "trail")) or ColorSequence.new(SpeedCurve.TrailColor(maxSpeed))
 	end
 
 	-- Acima disso foi teleporte ou velocidade adulterada: não conta como treino
@@ -128,7 +129,9 @@ local function sample(player: Player, now: number)
 	end
 	local meters = delta.Magnitude * Config.METERS_PER_STUD
 	profile.meters += meters
-	profile.points += meters * SpeedCurve.TrainMultiplier(PlayerData.CountSpecies(profile), profile.rebirths)
+	profile.points += meters
+		* SpeedCurve.TrainMultiplier(PlayerData.CountSpecies(profile), profile.rebirths)
+		* ShopCatalog.WornBy(player, "shoes").train
 	Missions.Track(player, "meters", meters)
 	PlayerData.PublishSpeed(player, profile)
 end

@@ -5,9 +5,8 @@ local LassoMath = require(script.Parent:WaitForChild("LassoMath"))
 
 local RobberyRules = {}
 
-RobberyRules.MAX_CARGO = 3
 -- Guardar mais criaturas de uma vez vale mais: é o prêmio de quem arrisca
-RobberyRules.BANK_BONUS = { 1, 1.15, 1.35 }
+RobberyRules.BANK_BONUS = { 1, 1.15, 1.35, 1.5, 1.65, 1.8 }
 RobberyRules.CONSOLATION = 0.3 -- parte do valor paga à vítima
 RobberyRules.STATION_REWARD = 60
 

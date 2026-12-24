@@ -19,6 +19,8 @@ local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local AlbumModal = require(script.Parent:WaitForChild("AlbumModal"))
 local GoalsModal = require(script.Parent:WaitForChild("GoalsModal"))
+local Haptics = require(script.Parent:WaitForChild("Haptics"))
+local RankModal = require(script.Parent:WaitForChild("RankModal"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
@@ -133,6 +135,7 @@ UiKit.KeyHint(albumButton, Enum.KeyCode.C, Enum.KeyCode.DPadUp)
 albumButton.Activated:Connect(album.Toggle)
 
 local goals = GoalsModal.Init(mainHud)
+local ranking = RankModal.Init(mainHud)
 local goalsButton = UiKit.MenuButton(menu, "GoalsButton", "Metas", UiKit.Colors.Orange, UiKit.Icons.Goals, 4)
 UiKit.KeyHint(goalsButton, Enum.KeyCode.J, Enum.KeyCode.DPadDown)
 goalsButton.Activated:Connect(goals.Toggle)
@@ -145,8 +148,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		album.Toggle()
 	elseif input.KeyCode == Enum.KeyCode.J or input.KeyCode == Enum.KeyCode.DPadDown then
 		goals.Toggle()
+	elseif input.KeyCode == Enum.KeyCode.L or input.KeyCode == Enum.KeyCode.ButtonX then
+		ranking.Toggle()
 	end
 end)
+local rankButton = UiKit.MenuButton(menu, "RankButton", "Ranking", UiKit.Colors.Gold, UiKit.Icons.Trophy, 5)
+UiKit.KeyHint(rankButton, Enum.KeyCode.L, Enum.KeyCode.ButtonX)
+rankButton.Activated:Connect(ranking.Toggle)
 -- Bolinha com a quantidade de prêmios esperando
 local badge = Instance.new("Frame")
 badge.Name = "Badge"
@@ -224,7 +232,7 @@ end
 local function canRob(): boolean
 	return player:GetAttribute("SafeZone") == nil
 		and not RobberyRules.IsProtected(player:GetAttribute("Rebirths"))
-		and #CargoRenderer.CargoOf(player) < RobberyRules.MAX_CARGO
+		and #CargoRenderer.CargoOf(player) < ShopCatalog.CapacityOf(player)
 end
 
 local function chooseTarget(root: BasePart, range: number): (number?, Player?)
@@ -308,6 +316,7 @@ local function beginFight(id: number, params: LassoMath.Params, perfect: boolean
 	local lane = if creature.legend then (player.UserId % 7 - 3) * 3 else 0
 	LassoHud.ShowFight(creature.species)
 	hookSound:Play()
+	Haptics.Play("tap")
 	if perfect then
 		LassoHud.Toast("Arremesso perfeito!", LassoHud.Colors.Good, 1.2)
 	end
@@ -371,9 +380,13 @@ resultRE.OnClientEvent:Connect(function(kind: string, data: any)
 		totalCatches += 1
 		album.Update(data.species, data.record)
 		catchSound:Play()
+		Haptics.Play("good")
 		LassoHud.ShowCatch(data)
 	else
 		failSound:Play()
+		if kind == "snapped" then
+			Haptics.Play("hit")
+		end
 		LassoHud.Toast(RESULT_MESSAGES[kind] or "Não foi dessa vez.", LassoHud.Colors.Warn, 2.2)
 	end
 end)
@@ -422,6 +435,7 @@ local function beginDuel(data: any)
 	setPulling(lassoAction:GetState() == true)
 	if isVictim then
 		bumpSound:Play()
+		Haptics.Play("hit")
 		return -- a vítima continua livre para correr até uma zona segura
 	end
 	RunState.tow = {
@@ -468,7 +482,7 @@ lassoAction.Pressed:Connect(function()
 		setPulling(true)
 		return
 	end
-	if chargeStart or os.clock() < castPending or album.IsVisible() or goals.IsVisible() or pointerOverButton() or not (targetId or targetPlayer) then
+	if chargeStart or os.clock() < castPending or not mainHud.TopLeftHud.Visible or pointerOverButton() or not (targetId or targetPlayer) then
 		return
 	end
 	local character = player.Character
@@ -476,7 +490,7 @@ lassoAction.Pressed:Connect(function()
 		return
 	end
 	local target = if targetId then CreatureRenderer.Get(targetId) else nil
-	if target and not target.legend and #CargoRenderer.CargoOf(player) >= RobberyRules.MAX_CARGO then
+	if target and not target.legend and #CargoRenderer.CargoOf(player) >= ShopCatalog.CapacityOf(player) then
 		LassoHud.Toast(RESULT_MESSAGES.full, LassoHud.Colors.Warn, 2)
 		return
 	end
@@ -518,6 +532,7 @@ local function checkTraffic(root: BasePart, current: Fight, now: number)
 				current.state.tension += LassoMath.BUMP_TENSION
 				bumpRE:FireServer()
 				bumpSound:Play()
+				Haptics.Play("hit")
 				LassoHud.Toast("Bateu! Desvie dos carros", LassoHud.Colors.Bad, 1)
 				return
 			end
@@ -593,7 +608,7 @@ end
 local function updateHint()
 	if os.clock() - lastCreatureSeen > 8 then
 		LassoHud.SetHint("Nenhuma criatura por aqui. Volte para uma rua!")
-	elseif not albumReady or totalCatches > 2 then
+	elseif not albumReady or totalCatches > 2 or player:GetAttribute("Tutorial") ~= nil then
 		LassoHud.SetHint("")
 	elseif chargeStart then
 		LassoHud.SetHint("")
@@ -601,7 +616,7 @@ local function updateHint()
 		LassoHud.SetHint("Siga a seta verde e guarde a captura!")
 	elseif targetId then
 		LassoHud.SetHint(
-			if UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+			if UserInputService.PreferredInput == Enum.PreferredInput.Touch
 				then "Segure LAÇAR e solte no verde"
 				else "Segure o clique e solte no verde"
 		)
@@ -629,6 +644,7 @@ local function followCreature(root: BasePart, creaturePosition: Vector3, dt: num
 end
 
 local nextScan = 0
+local surging = false
 RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
 	local root = currentRoot()
 	local now = os.clock()
@@ -649,7 +665,13 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 			current.state.stamina = math.max(0.01, current.state.stamina)
 			checkTraffic(root, current, now)
 		end
-		LassoHud.UpdateFight(current.state, LassoMath.SurgeIn(current.params, current.state.time), pulling)
+		local surgeIn = LassoMath.SurgeIn(current.params, current.state.time)
+		-- Vibra no começo de cada arranque: é a hora de soltar
+		if surgeIn <= 0 and not surging then
+			Haptics.Play("tap")
+		end
+		surging = surgeIn <= 0
+		LassoHud.UpdateFight(current.state, surgeIn, pulling)
 		LassoHud.SetRadar(nil)
 		marker.Enabled = false
 		targetId = nil

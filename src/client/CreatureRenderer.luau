@@ -13,6 +13,7 @@ local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
+local RunState = require(script.Parent:WaitForChild("RunState"))
 local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Rope = require(script.Parent:WaitForChild("Rope"))
 
@@ -105,7 +106,7 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 		gui.MaxDistance = 420 -- vale a pena ver de longe
 	end
 	label.Parent = gui
-	if m or CreatureCatalog.RarityRank[s.species.rarity] >= 3 then
+	if RunState.lite == 0 and (m or CreatureCatalog.RarityRank[s.species.rarity] >= 3) then
 		local highlight = Instance.new("Highlight")
 		highlight.FillTransparency = 1
 		highlight.OutlineColor = if m then m.color else color
@@ -204,6 +205,7 @@ local function update(dt: number)
 	end
 	local eye = camera.CFrame.Position
 	local now = os.clock()
+	local reach = if RunState.lite >= 2 then 0.6 else 1 -- no modo leve, menos criaturas desenhadas ao longe
 	for _, s in pairs(states) do
 		local target = s.position
 		local direction: Vector3? = nil
@@ -217,10 +219,10 @@ local function update(dt: number)
 		s.current = target
 		local flatDistance = ((target - eye) * Vector3.new(1, 0, 1)).Magnitude
 		local rig = s.rig
-		if rig and flatDistance > (if s.legend then LEGEND_DISTANCE + 200 else HIDE_DISTANCE) and s.mode ~= "fight" then
+		if rig and flatDistance > (if s.legend then LEGEND_DISTANCE + 200 else HIDE_DISTANCE * reach) and s.mode ~= "fight" then
 			destroyRig(s)
 			rig = nil
-		elseif not rig and flatDistance < (if s.legend then LEGEND_DISTANCE else SHOW_DISTANCE) then
+		elseif not rig and flatDistance < (if s.legend then LEGEND_DISTANCE else SHOW_DISTANCE * reach) then
 			local built = CreatureModels.Build(s.species.id, s.mutation)
 			if s.legend then
 				CreatureModels.Scale(built, math.min(LEGEND_SCALE, LEGEND_HEIGHT / built.height))

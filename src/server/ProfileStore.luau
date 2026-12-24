@@ -34,22 +34,28 @@ export type Profile = {
 	points: number, -- metros de treino acumulados (definem a velocidade máxima)
 	meters: number, -- metros realmente percorridos
 	catches: { [string]: CatchRecord },
-	lassos: { [string]: boolean },
-	equipped: string,
+	items: { [string]: boolean }, -- tudo que comprou na loja
+	worn: { [string]: string }, -- item em uso por tipo ("lasso", "bag", "shoes", "trail")
 	cargo: { CargoItem }, -- capturas nas costas, ainda não guardadas
 	stations: { [string]: boolean }, -- estações desbloqueadas
 	rebirths: number,
 	daily: Daily, -- missões do dia
 	streak: number, -- dias seguidos completando as três
+	earned: number, -- moedas ganhas desde o início (gastar não diminui)
+	week: { id: number, coins: number }, -- moedas ganhas na semana do ranking
+	topKmh: number, -- maior velocidade máxima já alcançada
+	tutorial: number, -- passo atual do tutorial
 }
 export type Store = {
 	UpdateAsync: (self: any, key: string, fn: (any, any) -> (any, any)) -> any,
 }
 export type LoadStatus = "ok" | "locked" | "error"
 
-local DEFAULT_LASSO = "corda_simples"
+-- Itens iniciais da loja, sempre comprados
+local DEFAULT_WORN = { lasso = "corda_simples", bag = "mochila_pano", shoes = "tenis_velho", trail = "rastro_auto" }
+local TUTORIAL_DONE = 99
 local HOME_STATION = "ifsul"
-local MAX_CARGO = 3
+local MAX_CARGO = 6 -- a maior mochila
 
 local function safeNumber(v: unknown, fallback: number): number
 	if typeof(v) == "number" and v == v and v >= 0 and v < 1e15 then
@@ -88,14 +94,23 @@ function ProfileStore.Sanitize(raw: any): Profile
 		points = safeNumber(src.points, 0),
 		meters = safeNumber(src.meters, 0),
 		catches = {},
-		lassos = { [DEFAULT_LASSO] = true },
-		equipped = DEFAULT_LASSO,
+		items = {},
+		worn = table.clone(DEFAULT_WORN) :: any,
 		cargo = {},
 		stations = { [HOME_STATION] = true },
 		rebirths = math.floor(safeNumber(src.rebirths, 0)),
 		daily = sanitizeDaily(src.daily),
 		streak = math.floor(safeNumber(src.streak, 0)),
+		earned = math.floor(safeNumber(src.earned, safeNumber(src.coins, 0))),
+		week = { id = 0, coins = 0 },
+		topKmh = safeNumber(src.topKmh, 0),
+		-- Quem já jogava antes do tutorial existir não precisa dele
+		tutorial = math.max(1, math.floor(safeNumber(src.tutorial, if typeof(src.catches) == "table" and next(src.catches) ~= nil then TUTORIAL_DONE else 1))),
 	}
+	if typeof(src.week) == "table" then
+		profile.week.id = math.floor(safeNumber(src.week.id, 0))
+		profile.week.coins = math.floor(safeNumber(src.week.coins, 0))
+	end
 	if typeof(src.cargo) == "table" then
 		for _, item in ipairs(src.cargo) do
 			if #profile.cargo < MAX_CARGO and typeof(item) == "table" and typeof(item.species) == "string" then
@@ -136,15 +151,25 @@ function ProfileStore.Sanitize(raw: any): Profile
 			end
 		end
 	end
-	if typeof(src.lassos) == "table" then
-		for id, has in pairs(src.lassos) do
-			if typeof(id) == "string" and has == true then
-				profile.lassos[id] = true
+	for _, id in pairs(DEFAULT_WORN) do
+		profile.items[id] = true
+	end
+	-- Perfis antigos só tinham laços, em "lassos" e "equipped"
+	for _, owned in ipairs({ src.items or {}, src.lassos or {} }) do
+		if typeof(owned) == "table" then
+			for id, has in pairs(owned) do
+				if typeof(id) == "string" and has == true then
+					profile.items[id] = true
+				end
 			end
 		end
 	end
-	if typeof(src.equipped) == "string" and profile.lassos[src.equipped] then
-		profile.equipped = src.equipped
+	local worn = if typeof(src.worn) == "table" then src.worn else { lasso = src.equipped }
+	for kind in pairs(DEFAULT_WORN) do
+		local id = worn[kind]
+		if typeof(id) == "string" and profile.items[id] then
+			profile.worn[kind] = id
+		end
 	end
 	return profile
 end
