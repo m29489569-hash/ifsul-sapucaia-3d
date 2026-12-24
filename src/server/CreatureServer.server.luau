@@ -294,7 +294,7 @@ local function startFight(player: Player, c: Creature, playerPosition: Vector3, 
 	return true
 end
 
-castRE.OnServerEvent:Connect(function(player: Player, id: unknown, power: unknown)
+castRE.OnServerEvent:Connect(function(player: Player, id: unknown, power: unknown, castSeed: unknown, held: unknown)
 	if typeof(id) ~= "number" or typeof(power) ~= "number" or power ~= power then
 		return
 	end
@@ -329,7 +329,10 @@ castRE.OnServerEvent:Connect(function(player: Player, id: unknown, power: unknow
 		return
 	end
 	-- Folga extra para compensar a latência entre a posição vista e a posição no servidor
-	local difference = math.clamp(power, 0, 1) - LassoMath.TargetPower(distance, lasso.range)
+	local seed = if typeof(castSeed) == "number" and castSeed == castSeed then math.floor(math.abs(castSeed)) % 900000 else nil
+	local heldSeconds = if typeof(held) == "number" and held == held then math.clamp(held, 0, 15) else 0
+	local targetPower = LassoMath.TargetPowerAt(distance, lasso.range, seed, heldSeconds)
+	local difference = math.clamp(power, 0, 1) - targetPower
 	if math.abs(difference) > LassoMath.HIT_TOLERANCE + 0.06 then
 		resultRE:FireClient(player, if difference < 0 then "weak" else "strong", {})
 		if c.mode == "idle" and not c.onHook then

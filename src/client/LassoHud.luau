@@ -204,7 +204,17 @@ function LassoHud.ShowFight(species: CreatureCatalog.Species?)
 	end
 end
 
-function LassoHud.UpdateFight(state: LassoMath.State, surgeIn: number, pulling: boolean)
+local function setTensionZone(sweetMin: number, sweetMax: number)
+	sweet.Position = UDim2.fromScale(sweetMin, 0)
+	sweet.Size = UDim2.fromScale(math.max(0.01, sweetMax - sweetMin), 1)
+	danger.Position = UDim2.fromScale(sweetMax, 0)
+	danger.Size = UDim2.fromScale(math.max(0, 1 - sweetMax), 1)
+end
+
+function LassoHud.UpdateFight(state: LassoMath.State, surgeIn: number, pulling: boolean, sweetMin: number?, sweetMax: number?)
+	local lo = sweetMin or LassoMath.SWEET_MIN
+	local hi = sweetMax or LassoMath.SWEET_MAX
+	setTensionZone(lo, hi)
 	staminaFill.Size = UDim2.fromScale(state.stamina, 1)
 	tensionCursor.Position = UDim2.new(math.clamp(state.tension, 0, 1), 0, 0, -4)
 	local message, color = "SEGURE para puxar", UiKit.Colors.Text
@@ -212,19 +222,19 @@ function LassoHud.UpdateFight(state: LassoMath.State, surgeIn: number, pulling: 
 		message, color = "ARRANQUE! SOLTE!", RED
 	elseif surgeIn <= LassoMath.SURGE_WARNING then
 		message, color = "Vai arrancar...", YELLOW
-	elseif state.tension > LassoMath.SWEET_MAX then
+	elseif state.tension > hi then
 		message, color = "Solte um pouco!", RED
 	elseif state.tension < 0.2 and not pulling then
 		message, color = "Corda frouxa! Puxe!", YELLOW
-	elseif pulling and state.tension >= LassoMath.SWEET_MIN then
+	elseif pulling and state.tension >= lo then
 		message, color = "Isso! Mantenha no verde", GREEN
 	elseif pulling then
 		message, color = "Puxando...", UiKit.Colors.Text
 	end
 	fightText.Text = message
 	fightText.TextColor3 = color
-	tensionCursor.BackgroundColor3 = if state.tension > LassoMath.SWEET_MAX then RED else Color3.new(1, 1, 1)
-	fight.Rotation = if state.tension > LassoMath.SWEET_MAX then math.sin(os.clock() * 50) * 0.8 else 0
+	tensionCursor.BackgroundColor3 = if state.tension > hi then RED else Color3.new(1, 1, 1)
+	fight.Rotation = if state.tension > hi then math.sin(os.clock() * 50) * 0.8 else 0
 end
 
 -- Cabo de guerra entre jogadores: cada um precisa encher a própria barra
@@ -237,23 +247,26 @@ function LassoHud.ShowDuel(title: string?, color: Color3?)
 	end
 end
 
-function LassoHud.UpdateDuel(progress: number, tension: number, stunned: boolean, pulling: boolean, isVictim: boolean)
+function LassoHud.UpdateDuel(progress: number, tension: number, stunned: boolean, pulling: boolean, isVictim: boolean, sweetMin: number?, sweetMax: number?)
+	local lo = sweetMin or LassoMath.SWEET_MIN
+	local hi = sweetMax or LassoMath.SWEET_MAX
+	setTensionZone(lo, hi)
 	staminaFill.Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)
 	tensionCursor.Position = UDim2.new(math.clamp(tension, 0, 1), 0, 0, -4)
 	local message = if isVictim then "SEGURE para se soltar e CORRA!" else "SEGURE para puxar"
 	local color = UiKit.Colors.Text
 	if stunned then
 		message, color = "Escorregou! Espere...", RED
-	elseif tension > LassoMath.SWEET_MAX then
+	elseif tension > hi then
 		message, color = "Solte um pouco!", RED
-	elseif pulling and tension >= LassoMath.SWEET_MIN then
+	elseif pulling and tension >= lo then
 		message, color = "Isso! Mantenha no verde", GREEN
 	elseif pulling then
 		message = "Puxando..."
 	end
 	fightText.Text = message
 	fightText.TextColor3 = color
-	tensionCursor.BackgroundColor3 = if stunned or tension > LassoMath.SWEET_MAX then RED else Color3.new(1, 1, 1)
+	tensionCursor.BackgroundColor3 = if stunned or tension > hi then RED else Color3.new(1, 1, 1)
 	fight.Rotation = 0
 end
 

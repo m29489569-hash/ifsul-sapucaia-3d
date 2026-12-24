@@ -12,6 +12,7 @@ LassoMath.TIMEOUT_SECONDS = 60
 LassoMath.SURGE_WARNING = 0.55
 LassoMath.SWEET_MIN = 0.5
 LassoMath.SWEET_MAX = 0.88
+LassoMath.SWEET_WIDTH = 0.34
 LassoMath.BUMP_TENSION = 0.16
 
 local SURGE_WINDOW = 3.6
@@ -65,6 +66,32 @@ function LassoMath.TargetPower(distance: number, range: number): number
 	return math.clamp(distance / range, 0.12, 1)
 end
 
+-- Alvo verde do arremesso: nasce em um lugar diferente a cada tentativa (seed) e desliza enquanto segura
+function LassoMath.TargetPowerAt(distance: number, range: number, seed: number?, heldSeconds: number?): number
+	local base = LassoMath.TargetPower(distance, range)
+	if not seed then
+		return base
+	end
+	local s = math.floor(math.abs(seed))
+	local h1 = ((s * 7919 + 104729) % 1000003) / 1000003
+	local h2 = ((s * 1299709 + 373587) % 1000003) / 1000003
+	local shifted = 0.20 + ((base * 0.5 + h1 * 0.85) % 0.60)
+	local t = math.max(0, heldSeconds or 0)
+	local speed = 1.55 + h2 * 0.75
+	local drift = 0.14 * math.sin(t * speed + h2 * 2 * math.pi)
+	return math.clamp(shifted + drift, 0.16, 0.84)
+end
+
+-- Faixa verde da barra de tensão: começa em uma posição própria de cada disputa e desliza suavemente
+function LassoMath.SweetZone(seed: number, t: number): (number, number)
+	local p1 = (seed * 1.6180339) % (2 * math.pi)
+	local p2 = (seed * 2.7182818) % (2 * math.pi)
+	local wave = 0.65 * math.sin(t * 0.75 + p1) + 0.35 * math.sin(t * 1.37 + p2)
+	local center = 0.55 + wave * 0.18
+	local lo = math.clamp(center - LassoMath.SWEET_WIDTH * 0.5, 0.18, 0.92 - LassoMath.SWEET_WIDTH)
+	return lo, lo + LassoMath.SWEET_WIDTH
+end
+
 -- Tempo até o próximo arranque (<= 0 enquanto ele acontece). Determinístico pela semente.
 function LassoMath.SurgeIn(params: Params, t: number): number
 	for window = math.max(0, math.floor(t / SURGE_WINDOW)), math.floor(t / SURGE_WINDOW) + 1 do
@@ -83,12 +110,13 @@ function LassoMath.Step(params: Params, state: State, dt: number, pulling: boole
 	local tension = state.tension
 
 	if pulling then
+		local sweetMin, sweetMax = LassoMath.SweetZone(params.seed, state.time)
 		-- O arranque pesa mais quanto mais forte a criatura: as comuns perdoam distrações
 		state.tension = tension + 0.42 * params.power * (if surging then 1 + 0.9 * params.power else 1) * dt
-		local efficiency = if tension < 0.3
+		local efficiency = if tension < sweetMin * 0.6
 			then 0.35
-			elseif tension < LassoMath.SWEET_MIN then 0.7
-			elseif tension <= LassoMath.SWEET_MAX then 1.25
+			elseif tension < sweetMin then 0.7
+			elseif tension <= sweetMax then 1.25
 			else 1
 		state.stamina -= params.drain * efficiency * dt
 	else

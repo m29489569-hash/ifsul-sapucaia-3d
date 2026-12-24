@@ -66,7 +66,8 @@ function RobberyRules.StepSide(side: Side, seed: number, t: number, dt: number):
 		side.stun = STUN_SECONDS
 		return 0
 	end
-	return if side.tension > LassoMath.SWEET_MAX then 0.5 elseif side.tension >= LassoMath.SWEET_MIN then 1 else 0.25
+	local sweetMin, sweetMax = LassoMath.SweetZone(seed, t)
+	return if side.tension > sweetMax then 0.5 elseif side.tension >= sweetMin then 1 else 0.25
 end
 
 -- grip 1 = roubou; grip 0 = a vítima se soltou; no fim do tempo leva quem estiver puxando melhor.

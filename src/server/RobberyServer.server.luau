@@ -150,11 +150,11 @@ local function start(thief: Player, victim: Player, distance: number)
 	thief:SetAttribute("RopeTo", victim.UserId)
 	thief:SetAttribute("TowSpeed", math.min(speedOf(victim), RobberyRules.CHASE_MAX))
 	Cargo.Publish(victim)
-	eventRE:FireClient(thief, "start", { role = "thief", other = victim.UserId, species = item.species, mutation = item.mutation, rope = distance })
-	eventRE:FireClient(victim, "start", { role = "victim", other = thief.UserId, species = item.species, mutation = item.mutation, rope = distance })
+	eventRE:FireClient(thief, "start", { role = "thief", other = victim.UserId, species = item.species, mutation = item.mutation, rope = distance, seed = match.duel.seed })
+	eventRE:FireClient(victim, "start", { role = "victim", other = thief.UserId, species = item.species, mutation = item.mutation, rope = distance, seed = match.duel.seed + 9 })
 end
 
-castRE.OnServerEvent:Connect(function(player: Player, targetUserId: unknown, power: unknown)
+castRE.OnServerEvent:Connect(function(player: Player, targetUserId: unknown, power: unknown, castSeed: unknown, held: unknown)
 	if typeof(targetUserId) ~= "number" or typeof(power) ~= "number" or power ~= power then
 		return
 	end
@@ -196,7 +196,9 @@ castRE.OnServerEvent:Connect(function(player: Player, targetUserId: unknown, pow
 		return
 	end
 	-- Os dois se movem: a tolerância é maior do que com as criaturas
-	local difference = math.clamp(power, 0, 1) - LassoMath.TargetPower(distance, lasso.range)
+	local seed = if typeof(castSeed) == "number" and castSeed == castSeed then math.floor(math.abs(castSeed)) % 900000 else nil
+	local heldSeconds = if typeof(held) == "number" and held == held then math.clamp(held, 0, 15) else 0
+	local difference = math.clamp(power, 0, 1) - LassoMath.TargetPowerAt(distance, lasso.range, seed, heldSeconds)
 	if math.abs(difference) > LassoMath.HIT_TOLERANCE + 0.1 then
 		resultRE:FireClient(player, if difference < 0 then "weak" else "strong", {})
 		return

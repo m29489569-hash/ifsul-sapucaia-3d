@@ -62,6 +62,8 @@ type Duel = {
 }
 
 local chargeStart: number? = nil
+local castSeed = 0
+local castRng = Random.new()
 local castPending = 0
 local fight: Fight? = nil
 local pulling = false
@@ -419,7 +421,7 @@ local function beginDuel(data: any)
 		side = { tension = 0.35, stun = 0, pulling = false },
 		grip = RobberyRules.START_GRIP,
 		time = 0,
-		seed = 0,
+		seed = if typeof(data.seed) == "number" then data.seed else 0,
 		startAt = os.clock() + LassoMath.THROW_SECONDS,
 	}
 	local species = CreatureCatalog.Get(data.species)
@@ -494,6 +496,7 @@ lassoAction.Pressed:Connect(function()
 		LassoHud.Toast(RESULT_MESSAGES.full, LassoHud.Colors.Warn, 2)
 		return
 	end
+	castSeed = castRng:NextInteger(1, 899999)
 	chargeStart = os.clock()
 end)
 
@@ -508,11 +511,12 @@ lassoAction.Released:Connect(function()
 	if started and (targetId or targetPlayer) then
 		castPending = os.clock() + 1
 		throwSound:Play()
-		local power = LassoMath.ChargePower(os.clock() - started)
+		local held = os.clock() - started
+		local power = LassoMath.ChargePower(held)
 		if targetPlayer then
-			duelCastRE:FireServer(targetPlayer.UserId, power)
+			duelCastRE:FireServer(targetPlayer.UserId, power, castSeed, held)
 		else
-			castRE:FireServer(targetId, power)
+			castRE:FireServer(targetId, power, castSeed, held)
 		end
 	end
 end)
@@ -889,7 +893,8 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 			Haptics.Play("tap")
 		end
 		surging = surgeIn <= 0
-		LassoHud.UpdateFight(current.state, surgeIn, pulling)
+		local sweetMin, sweetMax = LassoMath.SweetZone(current.params.seed, current.state.time)
+		LassoHud.UpdateFight(current.state, surgeIn, pulling, sweetMin, sweetMax)
 		LassoHud.SetRadar(nil)
 		marker.Enabled = false
 		targetId = nil
@@ -909,12 +914,15 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 			match.time += dt
 			RobberyRules.StepSide(match.side, match.seed, match.time, math.min(dt, 0.1))
 		end
+		local sweetMin, sweetMax = LassoMath.SweetZone(match.seed, match.time)
 		LassoHud.UpdateDuel(
 			if match.isVictim then 1 - match.grip else match.grip,
 			match.side.tension,
 			match.side.stun > 0,
 			pulling,
-			match.isVictim
+			match.isVictim,
+			sweetMin,
+			sweetMax
 		)
 		LassoHud.SetRadar(nil)
 		marker.Enabled = false
@@ -946,10 +954,11 @@ RunService:BindToRenderStep("LacoLasso", Enum.RenderPriority.Camera.Value + 3, f
 
 	local started = chargeStart
 	if started then
+		local held = now - started
 		local position = if prey then prey.Position elseif target then target.current else nil
 		LassoHud.SetCharge(
-			LassoMath.ChargePower(now - started),
-			if position then LassoMath.TargetPower(((position - root.Position) * FLAT).Magnitude, lasso.range) else nil
+			LassoMath.ChargePower(held),
+			if position then LassoMath.TargetPowerAt(((position - root.Position) * FLAT).Magnitude, lasso.range, castSeed, held) else nil
 		)
 	end
 end)
