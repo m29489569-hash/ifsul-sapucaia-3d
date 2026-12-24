@@ -7,12 +7,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
+local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
 local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RebirthRules = require(IFSulFolder:WaitForChild("RebirthRules"))
 local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
+local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local Cargo = require(script.Parent:WaitForChild("Cargo"))
@@ -35,7 +37,10 @@ local DESPAWN_RADIUS = 1300
 local MAX_AGE_SECONDS = 300
 local CAST_COOLDOWN = 0.7
 local MAX_FAILS = 2
+local RARE_MUTATION_VALUE = 7 -- Raio e Arco-íris (não aparecem perto do câmpus)
 local FLAT = Vector3.new(1, 0, 1)
+local CAMPUS_STATION = SafeZones.Get(SafeZones.HOME)
+local CAMPUS_CENTER = if CAMPUS_STATION then CAMPUS_STATION.cframe.Position else Vector3.new()
 
 local castRE = Remotes.Event("LassoCast")
 local pullRE = Remotes.Event("LassoPull")
@@ -82,8 +87,10 @@ local function trySpawnNear(center: Vector3, radius: number, luck: number): Crea
 	local rclass = active.edge.rclass
 	local isAvenue = rclass >= RoadGraph.ROAD_CLASS_IDS.motorway and rclass <= RoadGraph.ROAD_CLASS_IDS.secondary
 	local city = cityOf(active) or "sapucaia"
-	local species = CreatureCatalog.Roll(rng, city, active.edge.isCampusAnchor == true, isAvenue)
-	local c = CreatureField.New(species, spot, rng:NextNumber() ^ 2, city, Mutations.Roll(rng, luck))
+	local campusMeters = ((spot - CAMPUS_CENTER) * FLAT).Magnitude * Config.METERS_PER_STUD
+	local species = CreatureCatalog.Roll(rng, city, active.edge.isCampusAnchor == true, isAvenue, campusMeters)
+	local maxMutation = if campusMeters < CreatureCatalog.CAMPUS_MID_METERS then RARE_MUTATION_VALUE else nil
+	local c = CreatureField.New(species, spot, rng:NextNumber() ^ 2, city, Mutations.Roll(rng, luck, maxMutation))
 	broadcast(c)
 	return c
 end

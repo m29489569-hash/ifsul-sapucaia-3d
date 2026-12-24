@@ -33,14 +33,16 @@ function Mutations.Get(id: string?): Mutation?
 	return if id then byId[id] else nil
 end
 
-function Mutations.Roll(rng: Random, luck: number): string?
+function Mutations.Roll(rng: Random, luck: number, maxValue: number?): string?
 	local pick = rng:NextNumber()
 	-- Da mais rara para a mais comum
 	for i = #Mutations.List, 1, -1 do
 		local m = Mutations.List[i]
-		pick -= m.chance * luck
-		if pick <= 0 then
-			return m.id
+		if not maxValue or m.value < maxValue then
+			pick -= m.chance * luck
+			if pick <= 0 then
+				return m.id
+			end
 		end
 	end
 	return nil

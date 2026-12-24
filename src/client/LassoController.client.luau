@@ -44,7 +44,8 @@ local albumRF = remotes:WaitForChild("AlbumGet") :: RemoteFunction
 
 local FLAT = Vector3.new(1, 0, 1)
 local RADAR_RADIUS = 900
-local RADAR_RANK = 4 -- Épico ou Lendário
+local RADAR_MIN_DISTANCE = 80 / Config.METERS_PER_STUD -- 80 m em studs
+local RADAR_RANK = 5 -- apenas Lendário
 local RADAR_MUTATION = 7 -- Raio ou Arco-íris (valor da mutação)
 local CAMERA_SIDE_ANGLE = math.rad(13)
 local AIM_COS = math.cos(math.rad(38))
@@ -571,7 +572,7 @@ local function updateRadar(root: BasePart)
 				local veryRare = rank >= RADAR_RANK or (m ~= nil and m.value >= RADAR_MUTATION)
 				-- Raridade alta compensa a distância; mutação vale por duas raridades a mais
 				local score = distance / (rank + (if m then 2 else 0)) ^ 1.6
-				if (veryRare or guided) and score < bestScore then
+				if (guided or (veryRare and distance >= RADAR_MIN_DISTANCE)) and score < bestScore then
 					bestScore = score
 					position = s.current
 					title, rarity = s.species.name, s.species.rarity

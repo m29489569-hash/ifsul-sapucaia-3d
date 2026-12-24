@@ -44,8 +44,14 @@ CreatureCatalog.Cities = {
 	{ id = "portao", name = "Portão" },
 }
 
--- Chance de cada raridade no sorteio de aparição
+-- Distâncias do câmpus (em metros) usadas para escalonar a raridade
+CreatureCatalog.CAMPUS_NEAR_METERS = 400
+CreatureCatalog.CAMPUS_MID_METERS = 800
+
+-- Chance de cada raridade no sorteio de aparição (perto do câmpus raros são mais difíceis e muito raros não aparecem)
 local RARITY_WEIGHT = { Comum = 62, Incomum = 26, Raro = 9.2, ["Épico"] = 2.3, ["Lendário"] = 0.5 } :: { [string]: number }
+local NEAR_WEIGHT = { Comum = 74, Incomum = 23, Raro = 3, ["Épico"] = 0, ["Lendário"] = 0 } :: { [string]: number }
+local MID_WEIGHT = { Comum = 66, Incomum = 26, Raro = 6.5, ["Épico"] = 1.5, ["Lendário"] = 0 } :: { [string]: number }
 
 type Base = { flee: number, power: number, stamina: number, coins: number }
 local BASE = {
@@ -123,7 +129,7 @@ add("sapucaia", "Raro", "zebra", "Zebra de Pedestre", 220, 350, 1.05, "any", "S�
 add("sapucaia", "Épico", "leao", "Leão de Folga", 150, 240, 1.02, "any", "Pediu um dia de descanso no zoológico e não voltou.")
 add("sapucaia", "Épico", "hipopotamo", "Hipopótamo de Boia", 1200, 2600, 0.94, "any", "Leva a boia para o caso de encontrar uma piscina.")
 add("sapucaia", "Épico", "vagao", "Vagão Fantasma", 9000, 20000, 1.1, "avenue", "Passa às três da manhã e não para em estação nenhuma.")
-add("sapucaia", "Lendário", "dragao_plastico", "Dragão de Plástico", 300, 700, 1.04, "campus", "Nasceu numa injetora do IFSul. Cospe fogo e não derrete.")
+add("sapucaia", "Lendário", "dragao_plastico", "Dragão de Plástico", 300, 700, 1.04, "any", "Nasceu numa injetora do IFSul. Cospe fogo e não derrete.")
 
 -- ===================== São Leopoldo =====================
 add("sao_leopoldo", "Comum", "cuco", "Cuco Atrasado", 0.1, 0.3, 1, "any", "Saiu do relógio e agora chega na hora que quer.")
@@ -176,11 +182,16 @@ function CreatureCatalog.CanSpawn(sp: Species, city: string, isCampus: boolean, 
 	return true
 end
 
--- Sorteia a raridade e depois, por igual, uma espécie que possa aparecer neste lugar
-function CreatureCatalog.Roll(rng: Random, city: string, isCampus: boolean, isAvenue: boolean): Species
+-- Sorteia a raridade (mais difícil perto do câmpus) e depois, por igual, uma espécie que possa aparecer neste lugar
+function CreatureCatalog.Roll(rng: Random, city: string, isCampus: boolean, isAvenue: boolean, campusMeters: number?): Species
+	local weights = if campusMeters and campusMeters < CreatureCatalog.CAMPUS_NEAR_METERS
+		then NEAR_WEIGHT
+		elseif campusMeters and campusMeters < CreatureCatalog.CAMPUS_MID_METERS then MID_WEIGHT
+		else RARITY_WEIGHT
 	local groups: { [string]: { Species } } = {}
 	for _, sp in ipairs(CreatureCatalog.List) do
-		if CreatureCatalog.CanSpawn(sp, city, isCampus, isAvenue) then
+		local weight = weights[sp.rarity]
+		if weight and weight > 0 and CreatureCatalog.CanSpawn(sp, city, isCampus, isAvenue) then
 			local group = groups[sp.rarity] or {}
 			groups[sp.rarity] = group
 			table.insert(group, sp)
@@ -188,13 +199,13 @@ function CreatureCatalog.Roll(rng: Random, city: string, isCampus: boolean, isAv
 	end
 	local total = 0
 	for rarity in pairs(groups) do
-		total += RARITY_WEIGHT[rarity]
+		total += weights[rarity]
 	end
 	local pick = rng:NextNumber() * total
 	for _, rarity in ipairs(CreatureCatalog.Rarities) do
 		local group = groups[rarity]
 		if group then
-			pick -= RARITY_WEIGHT[rarity]
+			pick -= weights[rarity]
 			if pick <= 0 then
 				return group[rng:NextInteger(1, #group)]
 			end
