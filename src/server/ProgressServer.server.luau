@@ -9,6 +9,7 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local CollisionGroups = require(script.Parent:WaitForChild("CollisionGroups"))
+local Missions = require(script.Parent:WaitForChild("Missions"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 
 local SAMPLE_SECONDS = 0.25
@@ -57,17 +58,6 @@ local function setupCharacter(player: Player, character: Model)
 	createTrail(character)
 end
 
-local function refreshDerived(player: Player, profile: PlayerData.Profile)
-	local maxSpeed = SpeedCurve.MaxSpeed(profile.points)
-	player:SetAttribute("Points", profile.points)
-	player:SetAttribute("MaxSpeed", maxSpeed)
-	local stats = player:FindFirstChild("leaderstats")
-	local speedStat = if stats then stats:FindFirstChild("km/h") else nil
-	if speedStat and speedStat:IsA("IntValue") then
-		speedStat.Value = math.floor(SpeedCurve.ToKmh(maxSpeed) + 1e-6)
-	end
-end
-
 local function setupPlayer(player: Player)
 	player:SetAttribute("MaxSpeed", SpeedCurve.BASE)
 	player.CharacterAdded:Connect(function(character: Model)
@@ -88,15 +78,12 @@ local function setupPlayer(player: Player)
 	speedStat.Parent = stats
 	local catchStat = Instance.new("IntValue")
 	catchStat.Name = "Capturas"
-	local total = 0
-	for _, rec in pairs(profile.catches) do
-		total += rec.count
-	end
-	catchStat.Value = total
 	catchStat.Parent = stats
+	local rebirthStat = Instance.new("IntValue")
+	rebirthStat.Name = "Renasc"
+	rebirthStat.Parent = stats
 	stats.Parent = player
-	player:SetAttribute("SpeciesCount", PlayerData.CountSpecies(profile))
-	refreshDerived(player, profile)
+	PlayerData.PublishProgress(player)
 end
 
 local function sample(player: Player, now: number)
@@ -141,8 +128,9 @@ local function sample(player: Player, now: number)
 	end
 	local meters = delta.Magnitude * Config.METERS_PER_STUD
 	profile.meters += meters
-	profile.points += meters * SpeedCurve.TrainMultiplier(PlayerData.CountSpecies(profile))
-	refreshDerived(player, profile)
+	profile.points += meters * SpeedCurve.TrainMultiplier(PlayerData.CountSpecies(profile), profile.rebirths)
+	Missions.Track(player, "meters", meters)
+	PlayerData.PublishSpeed(player, profile)
 end
 
 PlayerData.Start()

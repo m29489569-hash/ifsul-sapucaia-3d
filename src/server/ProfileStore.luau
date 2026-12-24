@@ -9,12 +9,24 @@ ProfileStore.VERSION = 1
 -- Uma trava sem renovação por este tempo pertence a um servidor que caiu.
 ProfileStore.LOCK_STALE_SECONDS = 300
 
-export type CatchRecord = { count: number, best: number }
+export type CatchRecord = {
+	count: number,
+	best: number,
+	mutations: { [string]: boolean }?, -- mutações já capturadas desta espécie
+}
+export type Daily = {
+	day: number,
+	picks: { string },
+	have: { [string]: number },
+	claimed: { [string]: boolean },
+	bonus: boolean,
+}
 export type CargoItem = {
 	species: string,
 	kg: number,
 	coins: number,
 	paid: boolean, -- a vítima deste item já recebeu a compensação
+	mutation: string?,
 }
 export type Profile = {
 	version: number,
@@ -26,6 +38,9 @@ export type Profile = {
 	equipped: string,
 	cargo: { CargoItem }, -- capturas nas costas, ainda não guardadas
 	stations: { [string]: boolean }, -- estações desbloqueadas
+	rebirths: number,
+	daily: Daily, -- missões do dia
+	streak: number, -- dias seguidos completando as três
 }
 export type Store = {
 	UpdateAsync: (self: any, key: string, fn: (any, any) -> (any, any)) -> any,
@@ -43,6 +58,27 @@ local function safeNumber(v: unknown, fallback: number): number
 	return fallback
 end
 
+local function sanitizeDaily(raw: any): Daily
+	local src = if typeof(raw) == "table" then raw else {}
+	local daily: Daily = {
+		day = math.floor(safeNumber(src.day, 0)),
+		picks = {},
+		have = {},
+		claimed = {},
+		bonus = src.bonus == true,
+	}
+	if typeof(src.picks) == "table" then
+		for _, id in ipairs(src.picks) do
+			if typeof(id) == "string" and #daily.picks < 3 then
+				table.insert(daily.picks, id)
+				daily.have[id] = safeNumber(if typeof(src.have) == "table" then src.have[id] else nil, 0)
+				daily.claimed[id] = if typeof(src.claimed) == "table" and src.claimed[id] == true then true else nil :: any
+			end
+		end
+	end
+	return daily
+end
+
 -- Sempre devolve um perfil completo, mesmo a partir de dados vazios, antigos ou corrompidos.
 function ProfileStore.Sanitize(raw: any): Profile
 	local src = if typeof(raw) == "table" then raw else {}
@@ -56,6 +92,9 @@ function ProfileStore.Sanitize(raw: any): Profile
 		equipped = DEFAULT_LASSO,
 		cargo = {},
 		stations = { [HOME_STATION] = true },
+		rebirths = math.floor(safeNumber(src.rebirths, 0)),
+		daily = sanitizeDaily(src.daily),
+		streak = math.floor(safeNumber(src.streak, 0)),
 	}
 	if typeof(src.cargo) == "table" then
 		for _, item in ipairs(src.cargo) do
@@ -65,6 +104,7 @@ function ProfileStore.Sanitize(raw: any): Profile
 					kg = safeNumber(item.kg, 0),
 					coins = math.floor(safeNumber(item.coins, 0)),
 					paid = item.paid == true,
+					mutation = if typeof(item.mutation) == "string" then item.mutation else nil,
 				})
 			end
 		end
@@ -81,7 +121,17 @@ function ProfileStore.Sanitize(raw: any): Profile
 			if typeof(id) == "string" and typeof(rec) == "table" then
 				local count = math.floor(safeNumber(rec.count, 0))
 				if count > 0 then
-					profile.catches[id] = { count = count, best = safeNumber(rec.best, 0) }
+					local mutations: { [string]: boolean }? = nil
+					if typeof(rec.mutations) == "table" then
+						local found: { [string]: boolean } = {}
+						for mutation, has in pairs(rec.mutations) do
+							if typeof(mutation) == "string" and has == true then
+								found[mutation] = true
+							end
+						end
+						mutations = if next(found) then found else nil
+					end
+					profile.catches[id] = { count = count, best = safeNumber(rec.best, 0), mutations = mutations }
 				end
 			end
 		end

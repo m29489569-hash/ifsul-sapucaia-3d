@@ -9,21 +9,23 @@ local RunService = game:GetService("RunService")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
+local RebirthRules = require(IFSulFolder:WaitForChild("RebirthRules"))
 local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local Cargo = require(script.Parent:WaitForChild("Cargo"))
 local CreatureField = require(script.Parent:WaitForChild("CreatureField"))
+local Missions = require(script.Parent:WaitForChild("Missions"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
+local RoadGraphManager = require(script.Parent:WaitForChild("RoadGraphManager"))
 local RoadRoute = require(script.Parent:WaitForChild("RoadRoute"))
 
 type Creature = CreatureField.Creature
 type Fight = CreatureField.Fight
 
-local CITY_PREFIX = "sapucaia:" -- a primeira etapa acontece só em Sapucaia do Sul
-local CAMPUS_PREFIX = "campus:"
 local NEAR_RADIUS = 300
 local SPAWN_RADIUS = 750
 local MIN_PLAYER_DISTANCE = 70
@@ -58,10 +60,15 @@ local setIdle = CreatureField.SetIdle
 
 -- ===================== Aparição =====================
 
-local function trySpawnNear(center: Vector3, radius: number): Creature?
+-- As ruas do grafo levam a cidade no identificador do tile ("portao:12_-30"); as do câmpus são de Sapucaia
+local function cityOf(edge: RoadGraphManager.ActiveRoadEdge): string?
+	local prefix = string.match(edge.tileUid, "^([%w_]+):")
+	return if prefix == "campus" then "sapucaia" else prefix
+end
+
+local function trySpawnNear(center: Vector3, radius: number, luck: number): Creature?
 	local spot, active = RoadRoute.RandomSidewalkSpot(center, radius, rng, function(edge)
-		local uid = edge.tileUid
-		return string.sub(uid, 1, #CITY_PREFIX) == CITY_PREFIX or string.sub(uid, 1, #CAMPUS_PREFIX) == CAMPUS_PREFIX
+		return cityOf(edge) ~= nil
 	end)
 	if not spot or not active or ((spot - center) * FLAT).Magnitude > radius then
 		return nil
@@ -74,8 +81,9 @@ local function trySpawnNear(center: Vector3, radius: number): Creature?
 	end
 	local rclass = active.edge.rclass
 	local isAvenue = rclass >= RoadGraph.ROAD_CLASS_IDS.motorway and rclass <= RoadGraph.ROAD_CLASS_IDS.secondary
-	local species = CreatureCatalog.Roll(rng, active.edge.isCampusAnchor == true, isAvenue)
-	local c = CreatureField.New(species, spot, rng:NextNumber() ^ 2)
+	local city = cityOf(active) or "sapucaia"
+	local species = CreatureCatalog.Roll(rng, city, active.edge.isCampusAnchor == true, isAvenue)
+	local c = CreatureField.New(species, spot, rng:NextNumber() ^ 2, city, Mutations.Roll(rng, luck))
 	broadcast(c)
 	return c
 end
@@ -96,6 +104,8 @@ local function populate(player: Player)
 			end
 		end
 	end
+	local profile = PlayerData.Get(player)
+	local luck = RebirthRules.Luck(if profile then profile.rebirths else 0)
 	local spawned = 0
 	for _ = 1, 8 do
 		if count + spawned >= TARGET_PER_PLAYER or spawned >= 3 then
@@ -103,7 +113,7 @@ local function populate(player: Player)
 		end
 		-- Sempre deve haver algo por perto para quem ainda é lento
 		local wantNear = near < 2
-		if trySpawnNear(root.Position, if wantNear then NEAR_RADIUS else SPAWN_RADIUS) then
+		if trySpawnNear(root.Position, if wantNear then NEAR_RADIUS else SPAWN_RADIUS, luck) then
 			spawned += 1
 			if wantNear then
 				near += 1
@@ -154,35 +164,41 @@ local function rewardCatch(c: Creature, fight: Fight)
 		return
 	end
 	local sp = c.species
-	local kg = sp.massMin + (sp.massMax - sp.massMin) * c.mass
-	local coins = math.round(sp.coins * (1 + 0.6 * c.mass) * (if fight.perfect then 1.2 else 1))
-	local record = profile.catches[sp.id]
-	local isNew = record == nil
-	local isRecord = record ~= nil and kg > record.best
-	profile.catches[sp.id] = {
-		count = (if record then record.count else 0) + 1,
-		best = math.max(if record then record.best else 0, kg),
-	}
-	Cargo.Add(player, { species = sp.id, kg = kg, coins = coins, paid = false })
-	player:SetAttribute("SpeciesCount", PlayerData.CountSpecies(profile))
-
-	local stats = player:FindFirstChild("leaderstats")
-	local catchStat = if stats then stats:FindFirstChild("Capturas") else nil
-	if catchStat and catchStat:IsA("IntValue") then
-		catchStat.Value += 1
-	end
+	local m = Mutations.Get(c.mutation)
+	local kg = (sp.massMin + (sp.massMax - sp.massMin) * c.mass) * (if m then m.mass else 1)
+	local coins = math.round(
+		sp.coins
+			* (1 + 0.6 * c.mass)
+			* (if fight.perfect then 1.2 else 1)
+			* (if m then m.value else 1)
+			* RebirthRules.CoinMultiplier(profile.rebirths)
+	)
+	local isNew, isRecord, record = PlayerData.RecordCatch(player, sp.id, kg, c.mutation)
+	Cargo.Add(player, { species = sp.id, kg = kg, coins = coins, paid = false, mutation = c.mutation })
 
 	resultRE:FireClient(player, "caught", {
 		species = sp.id,
+		mutation = c.mutation,
 		kg = kg,
 		coins = coins,
 		isNew = isNew,
 		isRecord = isRecord,
-		count = profile.catches[sp.id].count,
-		best = profile.catches[sp.id].best,
+		record = record,
 	})
-	if CreatureCatalog.RarityRank[sp.rarity] >= 3 then
-		announceRE:FireAllClients(player.DisplayName, sp.id, kg)
+	if CreatureCatalog.RarityRank[sp.rarity] >= 3 or (m and m.value >= 4) then
+		announceRE:FireAllClients(player.DisplayName, sp.id, kg, c.mutation)
+	end
+
+	Missions.Track(player, "catch", 1, {
+		rank = CreatureCatalog.RarityRank[sp.rarity],
+		city = c.city,
+		mutation = c.mutation,
+	})
+	if fight.perfect then
+		Missions.Track(player, "perfect", 1)
+	end
+	if isNew then
+		Missions.Track(player, "species", 1)
 	end
 end
 
@@ -214,10 +230,12 @@ local function failFight(c: Creature, fight: Fight, reason: string, now: number)
 end
 
 local function startFight(player: Player, c: Creature, playerPosition: Vector3, perfect: boolean, now: number): boolean
+	local m = Mutations.Get(c.mutation)
+	local flee = c.species.flee * (if m then m.flee else 1)
 	local from = playerPosition * FLAT
 	local at = positionAt(c, now)
 	local away = at - from
-	local route = RoadRoute.Build(at, away.X, away.Z, c.species.flee * LassoMath.TIMEOUT_SECONDS * 0.8, rng)
+	local route = RoadRoute.Build(at, away.X, away.Z, flee * LassoMath.TIMEOUT_SECONDS * 0.8, rng)
 	local points = { from }
 	if away.Magnitude < 1 then
 		at += Vector3.new(1, 0, 0)
@@ -233,9 +251,9 @@ local function startFight(player: Player, c: Creature, playerPosition: Vector3, 
 	local playerSpeed = SpeedCurve.MaxSpeed(if profile then profile.points else 0)
 	local sp = c.species
 	local params = LassoMath.NewParams(
-		sp.power,
+		sp.power * (if m then m.power else 1),
 		sp.stamina,
-		sp.flee,
+		flee,
 		playerSpeed,
 		lasso.strength,
 		lasso.control,
@@ -246,7 +264,7 @@ local function startFight(player: Player, c: Creature, playerPosition: Vector3, 
 	c.path = RoutePath.New(points)
 	c.startAt = now + LassoMath.THROW_SECONDS
 	c.offset = rope
-	c.speed = sp.flee
+	c.speed = flee
 	c.fight = {
 		player = player,
 		params = params,
@@ -260,7 +278,7 @@ local function startFight(player: Player, c: Creature, playerPosition: Vector3, 
 	}
 	fightByPlayer[player] = c
 	player:SetAttribute("Lassoing", true)
-	player:SetAttribute("TowSpeed", sp.flee)
+	player:SetAttribute("TowSpeed", flee)
 	broadcast(c)
 	resultRE:FireClient(player, "hooked", { id = c.id, params = params, perfect = perfect, rope = rope })
 	return true

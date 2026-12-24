@@ -2,7 +2,6 @@
 -- Regras puras da carga nas costas e do roubo (cabo de guerra entre dois jogadores).
 
 local LassoMath = require(script.Parent:WaitForChild("LassoMath"))
-local SpeedCurve = require(script.Parent:WaitForChild("SpeedCurve"))
 
 local RobberyRules = {}
 
@@ -11,8 +10,6 @@ RobberyRules.MAX_CARGO = 3
 RobberyRules.BANK_BONUS = { 1, 1.15, 1.35 }
 RobberyRules.CONSOLATION = 0.3 -- parte do valor paga à vítima
 RobberyRules.STATION_REWARD = 60
--- Abaixo desta velocidade máxima o jogador não rouba nem é roubado (até existir o renascimento)
-RobberyRules.PROTECTED_BELOW = SpeedCurve.FromKmh(150)
 
 -- Quem carrega e quem persegue ficam com velocidades parecidas
 RobberyRules.CHASE_RADIUS = 350
@@ -36,8 +33,9 @@ function RobberyRules.BankBonus(count: number): number
 	return RobberyRules.BANK_BONUS[math.clamp(count, 1, #RobberyRules.BANK_BONUS)]
 end
 
-function RobberyRules.IsProtected(maxSpeed: unknown): boolean
-	return typeof(maxSpeed) ~= "number" or maxSpeed < RobberyRules.PROTECTED_BELOW
+-- Até o primeiro renascimento o jogador não rouba nem é roubado
+function RobberyRules.IsProtected(rebirths: unknown): boolean
+	return typeof(rebirths) ~= "number" or rebirths < 1
 end
 
 function RobberyRules.NewDuel(seed: number): Duel

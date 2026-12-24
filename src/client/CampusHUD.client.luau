@@ -1097,7 +1097,17 @@ local function syncWindows()
 end
 local function watchWindow(child: Instance)
 	if child:IsA("GuiObject") and string.find(child.Name, "Backdrop$") then
-		child:GetPropertyChangedSignal("Visible"):Connect(syncWindows)
+		child:GetPropertyChangedSignal("Visible"):Connect(function()
+			-- Uma janela por vez: abrir outra pelo teclado fecha a anterior
+			if child.Visible then
+				for _, other in screenGui:GetChildren() do
+					if other ~= child and other:IsA("GuiObject") and string.find(other.Name, "Backdrop$") then
+						other.Visible = false
+					end
+				end
+			end
+			syncWindows()
+		end)
 	end
 end
 for _, child in screenGui:GetChildren() do

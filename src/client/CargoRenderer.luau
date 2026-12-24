@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
@@ -38,25 +39,40 @@ local function rootOf(player: Player): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
-function CargoRenderer.CargoOf(player: Player): { CreatureCatalog.Species }
-	local list: { CreatureCatalog.Species } = {}
+export type Carried = { species: CreatureCatalog.Species, mutation: string?, name: string, value: number }
+
+function CargoRenderer.CargoOf(player: Player): { Carried }
+	local list: { Carried } = {}
 	local value = player:GetAttribute("Cargo")
 	if typeof(value) == "string" then
-		for _, id in ipairs(string.split(value, ",")) do
+		for _, text in ipairs(string.split(value, ",")) do
+			local id, mutation = Mutations.Decode(text)
 			local species = CreatureCatalog.Get(id)
 			if species then
-				table.insert(list, species)
+				local m = Mutations.Get(mutation)
+				table.insert(list, {
+					species = species,
+					mutation = mutation,
+					name = Mutations.FullName(species.name, mutation),
+					value = species.coins * (if m then m.value else 1),
+				})
 			end
 		end
 	end
 	return list
 end
 
-function CargoRenderer.Best(player: Player): CreatureCatalog.Species?
-	local best: CreatureCatalog.Species? = nil
-	for _, species in ipairs(CargoRenderer.CargoOf(player)) do
-		if not best or CreatureCatalog.RarityRank[species.rarity] > CreatureCatalog.RarityRank[best.rarity] then
-			best = species
+-- A mais rara; entre iguais, a mais valiosa. É a mesma ordem usada pelo servidor na disputa.
+function CargoRenderer.Best(player: Player): Carried?
+	local best: Carried? = nil
+	for _, item in ipairs(CargoRenderer.CargoOf(player)) do
+		if best then
+			local a, b = CreatureCatalog.RarityRank[item.species.rarity], CreatureCatalog.RarityRank[best.species.rarity]
+			if a > b or (a == b and item.value > best.value) then
+				best = item
+			end
+		else
+			best = item
 		end
 	end
 	return best
@@ -68,7 +84,7 @@ function CargoRenderer.IsRobbable(player: Player): boolean
 		and player:GetAttribute("SafeZone") == nil
 		and player:GetAttribute("Immune") == nil
 		and player:GetAttribute("Lassoing") ~= true
-		and not RobberyRules.IsProtected(player:GetAttribute("MaxSpeed"))
+		and not RobberyRules.IsProtected(player:GetAttribute("Rebirths"))
 end
 
 local function clear(entry: Entry)
@@ -89,8 +105,8 @@ local function build(entry: Entry, player: Player, root: BasePart, cargo: string
 	clear(entry)
 	entry.cargo = cargo
 	entry.root = root
-	for _, species in ipairs(CargoRenderer.CargoOf(player)) do
-		local rig = CreatureModels.Build(species.id)
+	for _, item in ipairs(CargoRenderer.CargoOf(player)) do
+		local rig = CreatureModels.Build(item.species.id, item.mutation)
 		CreatureModels.Scale(rig, BACK_HEIGHT / rig.height)
 		rig.model.Parent = folder
 		table.insert(entry.rigs, rig)
@@ -125,16 +141,16 @@ local function updateTag(entry: Entry, player: Player)
 	end
 	local extra = #entry.rigs - 1
 	local name = best.name .. (if extra > 0 then string.format(" +%d", extra) else "")
-	if RobberyRules.IsProtected(player:GetAttribute("MaxSpeed")) then
+	if RobberyRules.IsProtected(player:GetAttribute("Rebirths")) then
 		label.Text = name .. "\n(iniciante protegido)"
 	elseif player:GetAttribute("SafeZone") ~= nil or player:GetAttribute("Immune") ~= nil then
 		label.Text = name .. "\n(protegido)"
 	else
 		label.Text = name
 	end
-	label.TextColor3 = CreatureCatalog.RarityColors[best.rarity]
+	label.TextColor3 = CreatureCatalog.RarityColors[best.species.rarity]
 	-- Quanto mais rara a captura, de mais longe ela é vista
-	tag.MaxDistance = RobberyRules.VISIBLE_RADIUS[CreatureCatalog.RarityRank[best.rarity]]
+	tag.MaxDistance = RobberyRules.VISIBLE_RADIUS[CreatureCatalog.RarityRank[best.species.rarity]]
 end
 
 local function updateRope(entry: Entry, player: Player)

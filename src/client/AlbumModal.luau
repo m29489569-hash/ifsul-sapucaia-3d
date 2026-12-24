@@ -1,15 +1,16 @@
 --!strict
--- Álbum de criaturas: descobertas em cores, as demais em silhueta.
+-- Álbum de criaturas por região: descobertas em cores, as demais em silhueta.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
 
-export type CatchRecord = { count: number, best: number }
+export type CatchRecord = { count: number, best: number, mutations: { [string]: boolean }? }
 export type Controller = {
 	Toggle: () -> (),
 	SetVisible: (boolean) -> (),
@@ -76,7 +77,7 @@ function AlbumModal.Init(parent: ScreenGui): Controller
 	stroke.Parent = modal
 
 	local title = text(modal, UDim2.new(1, -80, 0, 26), UDim2.fromOffset(16, 10), 19, Enum.Font.GothamBlack, Config.Colors.TextPrimary)
-	title.Text = "Álbum de Sapucaia"
+	title.Text = "Álbum"
 	local summary = text(modal, UDim2.new(1, -80, 0, 18), UDim2.fromOffset(16, 36), 13, Enum.Font.GothamSemibold, Config.Colors.TextMuted)
 
 	local close = Instance.new("TextButton")
@@ -91,9 +92,48 @@ function AlbumModal.Init(parent: ScreenGui): Controller
 	close.Parent = modal
 	corner(close, 8)
 
+	-- Uma aba por região: só ela é montada, para não desenhar 60 modelos de uma vez
+	local tab = "all"
+	local tabs = Instance.new("Frame")
+	tabs.Name = "Tabs"
+	tabs.Position = UDim2.fromOffset(16, 58)
+	tabs.Size = UDim2.new(1, -32, 0, 30)
+	tabs.BackgroundTransparency = 1
+	tabs.Parent = modal
+	local tabLayout = Instance.new("UIListLayout")
+	tabLayout.FillDirection = Enum.FillDirection.Horizontal
+	tabLayout.Padding = UDim.new(0, 6)
+	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tabLayout.Parent = tabs
+	local tabButtons: { [string]: TextButton } = {}
+	local rebuild: () -> ()
+	for order, info in ipairs({
+		{ id = "all", name = "Todo lugar" },
+		{ id = "sapucaia", name = "Sapucaia" },
+		{ id = "sao_leopoldo", name = "São Leopoldo" },
+		{ id = "portao", name = "Portão" },
+	}) do
+		local b = Instance.new("TextButton")
+		b.Name = info.id
+		b.LayoutOrder = order
+		b.Size = UDim2.new(0.25, -5, 1, 0)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 13
+		b.TextTruncate = Enum.TextTruncate.AtEnd
+		b.TextColor3 = Config.Colors.TextPrimary
+		b:SetAttribute("Label", info.name)
+		b.Parent = tabs
+		corner(b, 8)
+		tabButtons[info.id] = b
+		b.Activated:Connect(function()
+			tab = info.id
+			rebuild()
+		end)
+	end
+
 	local grid = Instance.new("ScrollingFrame")
-	grid.Size = UDim2.new(1, -24, 1, -76)
-	grid.Position = UDim2.fromOffset(12, 66)
+	grid.Size = UDim2.new(1, -24, 1, -104)
+	grid.Position = UDim2.fromOffset(12, 94)
 	grid.BackgroundTransparency = 1
 	grid.BorderSizePixel = 0
 	grid.ScrollBarThickness = 6
@@ -112,19 +152,28 @@ function AlbumModal.Init(parent: ScreenGui): Controller
 	gridPadding.Parent = grid
 
 	local dirty = true
-	local function rebuild()
+	rebuild = function()
 		dirty = false
+		grid.CanvasPosition = Vector2.zero
 		for _, child in ipairs(grid:GetChildren()) do
 			if child:IsA("Frame") then
 				child:Destroy()
 			end
 		end
 		local found = 0
+		local counts: { [string]: { number } } = {}
 		for order, sp in ipairs(CreatureCatalog.List) do
 			local record = records[sp.id]
 			local color = CreatureCatalog.RarityColors[sp.rarity]
+			local count = counts[sp.city] or { 0, 0 }
+			counts[sp.city] = count
+			count[2] += 1
 			if record then
 				found += 1
+				count[1] += 1
+			end
+			if sp.city ~= tab then
+				continue
 			end
 			local card = Instance.new("Frame")
 			card.LayoutOrder = order
@@ -154,20 +203,42 @@ function AlbumModal.Init(parent: ScreenGui): Controller
 			info.TextYAlignment = Enum.TextYAlignment.Top
 			if record then
 				info.Text = string.format("%dx  •  maior %s\n%s", record.count, CreatureCatalog.FormatMass(record.best), sp.lore)
+				-- Um ponto colorido por mutação já capturada
+				local mutations = record.mutations
+				if mutations then
+					local x = -10
+					for _, m in ipairs(Mutations.List) do
+						if mutations[m.id] then
+							local dot = Instance.new("Frame")
+							dot.AnchorPoint = Vector2.new(1, 0)
+							dot.Position = UDim2.new(1, x, 0, 10)
+							dot.Size = UDim2.fromOffset(12, 12)
+							dot.BackgroundColor3 = m.color
+							dot.Parent = card
+							corner(dot, 6)
+							x -= 16
+						end
+					end
+				end
 			elseif sp.habitat == "campus" then
 				info.Text = "Procure nas ruas em volta do IFSul."
 			elseif sp.habitat == "avenue" then
 				info.Text = "Procure nas avenidas e rodovias."
 			else
-				info.Text = "Pode aparecer em qualquer rua."
+				info.Text = if sp.city == "all" then "Pode aparecer em qualquer rua." else "Procure em qualquer rua desta cidade."
 			end
 		end
 		summary.Text = string.format(
 			"%d de %d descobertas  •  treino de corrida +%d%%",
 			found,
 			#CreatureCatalog.List,
-			math.round((SpeedCurve.TrainMultiplier(found) - 1) * 100)
+			math.round((SpeedCurve.TrainMultiplier(found, 0) - 1) * 100)
 		)
+		for id, b in pairs(tabButtons) do
+			b.BackgroundColor3 = if id == tab then Color3.fromRGB(150, 88, 200) else Color3.fromRGB(38, 48, 58)
+			local count = counts[id]
+			b.Text = string.format("%s %d/%d", b:GetAttribute("Label"), count[1], count[2])
+		end
 	end
 
 	local function setVisible(visible: boolean)

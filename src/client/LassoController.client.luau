@@ -13,10 +13,12 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local AlbumModal = require(script.Parent:WaitForChild("AlbumModal"))
+local GoalsModal = require(script.Parent:WaitForChild("GoalsModal"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
@@ -87,6 +89,7 @@ local function action(name: string, keys: { Enum.KeyCode }, button: GuiButton?):
 end
 local lassoAction = action("Lasso", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, LassoHud.Button)
 local albumAction = action("Album", { Enum.KeyCode.C, Enum.KeyCode.DPadUp })
+local goalsAction = action("Goals", { Enum.KeyCode.J, Enum.KeyCode.DPadDown })
 context.Parent = LassoHud.Gui -- ScreenGui sem ResetOnSpawn: os controles sobrevivem ao renascimento
 
 local function sound(id: string, volume: number, speed: number?): Sound
@@ -126,25 +129,61 @@ local mainHud = playerGui:WaitForChild("IFSulHUD") :: ScreenGui
 local album = AlbumModal.Init(mainHud)
 local topBar = mainHud:WaitForChild("TopLeftHud")
 local mapButton = topBar:WaitForChild("MapButton") :: TextButton
-local albumButton = mapButton:Clone()
-albumButton.Name = "AlbumButton"
-albumButton.LayoutOrder = 4
-albumButton.Text = "Álbum"
-albumButton.BackgroundColor3 = Color3.fromRGB(150, 84, 200)
-local albumStroke = albumButton:FindFirstChildOfClass("UIStroke")
-if albumStroke then
-	albumStroke.Color = Color3.fromRGB(214, 160, 255)
+
+-- Botões extras da barra: copiam o do Mapa e acompanham o tamanho dele
+local function barButton(name: string, text: string, order: number, color: Color3, strokeColor: Color3): TextButton
+	local button = mapButton:Clone()
+	button.Name = name
+	button.LayoutOrder = order
+	button.Text = text
+	button.BackgroundColor3 = color
+	local stroke = button:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = strokeColor
+	end
+	button.Parent = topBar
+	mapButton:GetPropertyChangedSignal("Size"):Connect(function()
+		button.Size = mapButton.Size
+		button.TextSize = mapButton.TextSize
+	end)
+	return button
 end
-albumButton.Parent = topBar
-mapButton:GetPropertyChangedSignal("Size"):Connect(function()
-	albumButton.Size = mapButton.Size
-	albumButton.TextSize = mapButton.TextSize
-end)
+
+local albumButton = barButton("AlbumButton", "Álbum", 4, Color3.fromRGB(150, 84, 200), Color3.fromRGB(214, 160, 255))
 albumButton.Activated:Connect(album.Toggle)
 albumAction.Pressed:Connect(function()
 	if not UserInputService:GetFocusedTextBox() then
 		album.Toggle()
 	end
+end)
+
+local goals = GoalsModal.Init(mainHud)
+local goalsButton = barButton("GoalsButton", "Metas", 5, Color3.fromRGB(214, 120, 24), Color3.fromRGB(255, 206, 110))
+goalsButton.Activated:Connect(goals.Toggle)
+goalsAction.Pressed:Connect(function()
+	if not UserInputService:GetFocusedTextBox() then
+		goals.Toggle()
+	end
+end)
+-- Bolinha com a quantidade de prêmios esperando
+local badge = Instance.new("TextLabel")
+badge.Name = "Badge"
+badge.AnchorPoint = Vector2.new(0.5, 0.5)
+badge.Position = UDim2.new(1, 4, 0, 2)
+badge.Size = UDim2.fromOffset(20, 20)
+badge.BackgroundColor3 = Color3.fromRGB(232, 40, 50)
+badge.Font = Enum.Font.GothamBlack
+badge.TextSize = 13
+badge.TextColor3 = Color3.new(1, 1, 1)
+badge.Visible = false
+badge.ZIndex = 5
+badge.Parent = goalsButton
+local badgeCorner = Instance.new("UICorner")
+badgeCorner.CornerRadius = UDim.new(1, 0)
+badgeCorner.Parent = badge
+goals.SetOnBadge(function(count: number)
+	badge.Visible = count > 0
+	badge.Text = tostring(count)
 end)
 
 task.spawn(function()
@@ -204,7 +243,7 @@ end
 -- Só quem saiu da proteção de iniciante e está fora de zona segura pode roubar
 local function canRob(): boolean
 	return player:GetAttribute("SafeZone") == nil
-		and not RobberyRules.IsProtected(player:GetAttribute("MaxSpeed"))
+		and not RobberyRules.IsProtected(player:GetAttribute("Rebirths"))
 		and #CargoRenderer.CargoOf(player) < RobberyRules.MAX_CARGO
 end
 
@@ -350,7 +389,7 @@ resultRE.OnClientEvent:Connect(function(kind: string, data: any)
 	end
 	if kind == "caught" then
 		totalCatches += 1
-		album.Update(data.species, { count = data.count, best = data.best })
+		album.Update(data.species, data.record)
 		catchSound:Play()
 		LassoHud.ShowCatch(data)
 	else
@@ -391,7 +430,7 @@ local function beginDuel(data: any)
 		startAt = os.clock() + LassoMath.THROW_SECONDS,
 	}
 	local species = CreatureCatalog.Get(data.species)
-	local name = if species then species.name else "captura"
+	local name = if species then Mutations.FullName(species.name, data.mutation) else "captura"
 	LassoHud.ShowDuel(
 		if isVictim
 			then string.format("%s quer roubar %s!", other.DisplayName, name)
@@ -449,7 +488,7 @@ lassoAction.Pressed:Connect(function()
 		setPulling(true)
 		return
 	end
-	if chargeStart or os.clock() < castPending or album.IsVisible() or pointerOverButton() or not (targetId or targetPlayer) then
+	if chargeStart or os.clock() < castPending or album.IsVisible() or goals.IsVisible() or pointerOverButton() or not (targetId or targetPlayer) then
 		return
 	end
 	local character = player.Character
@@ -523,11 +562,14 @@ local function updateRadar(root: BasePart)
 			local distance = ((s.current - root.Position) * FLAT).Magnitude
 			if distance < RADAR_RADIUS then
 				-- Raridade alta compensa a distância
-				local score = distance / CreatureCatalog.RarityRank[s.species.rarity] ^ 1.6
+				-- Mutação vale por duas raridades a mais
+				local m = Mutations.Get(s.mutation)
+				local score = distance / (CreatureCatalog.RarityRank[s.species.rarity] + (if m then 2 else 0)) ^ 1.6
 				if score < bestScore then
 					bestScore = score
 					position = s.current
-					title, rarity, detail = s.species.name, s.species.rarity, s.species.rarity
+					title, rarity = s.species.name, s.species.rarity
+					detail = if m then Mutations.Tag(m) .. "  •  " .. s.species.rarity else s.species.rarity
 				end
 			end
 		end
@@ -535,9 +577,9 @@ local function updateRadar(root: BasePart)
 	if canRob() then
 		for _, other in ipairs(Players:GetPlayers()) do
 			local otherRoot = if other ~= player and CargoRenderer.IsRobbable(other) then rootOf(other) else nil
-			local species = CargoRenderer.Best(other)
-			if otherRoot and species then
-				local rank = CreatureCatalog.RarityRank[species.rarity]
+			local best = CargoRenderer.Best(other)
+			if otherRoot and best then
+				local rank = CreatureCatalog.RarityRank[best.species.rarity]
 				local distance = ((otherRoot.Position - root.Position) * FLAT).Magnitude
 				-- Quem roubou de você aparece sempre, para dar o troco
 				local isThief = other:GetAttribute("WantedBy") == player.UserId
@@ -547,7 +589,7 @@ local function updateRadar(root: BasePart)
 						bestScore = score
 						position = otherRoot.Position
 						title = (if isThief then "Ladrão: " else "Roube: ") .. other.DisplayName
-						rarity, detail = species.rarity, species.name
+						rarity, detail = best.species.rarity, best.name
 					end
 				end
 			end
@@ -570,7 +612,7 @@ end
 
 local function updateHint()
 	if os.clock() - lastCreatureSeen > 8 then
-		LassoHud.SetHint("Nenhuma criatura por aqui. Volte para Sapucaia do Sul!")
+		LassoHud.SetHint("Nenhuma criatura por aqui. Volte para uma rua!")
 	elseif not albumReady or totalCatches > 2 then
 		LassoHud.SetHint("")
 	elseif chargeStart then

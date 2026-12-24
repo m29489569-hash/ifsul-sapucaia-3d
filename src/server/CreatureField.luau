@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
 
@@ -35,6 +36,8 @@ export type Creature = {
 	bornAt: number,
 	fails: number,
 	mass: number, -- 0..1 dentro da faixa da espécie
+	mutation: string?,
+	city: string,
 	fight: Fight?,
 	-- Lenda do evento: aceita vários laços ao mesmo tempo e cuida deles por conta própria
 	onHook: ((player: Player, root: BasePart, perfect: boolean) -> ())?,
@@ -86,6 +89,7 @@ local function describe(c: Creature)
 		offset = c.offset,
 		speed = c.speed,
 		legend = c.onHook ~= nil,
+		mutation = c.mutation,
 		hooks = if fight then { fight.player.UserId } else c.hooks,
 	}
 end
@@ -107,7 +111,14 @@ function CreatureField.SendAll(player: Player)
 	syncRE:FireClient(player, "set", list)
 end
 
-function CreatureField.New(species: CreatureCatalog.Species, position: Vector3, mass: number): Creature
+function CreatureField.New(
+	species: CreatureCatalog.Species,
+	position: Vector3,
+	mass: number,
+	city: string,
+	mutation: string?
+): Creature
+	local m = Mutations.Get(mutation)
 	nextId += 1
 	local now = CreatureField.Now()
 	local c: Creature = {
@@ -118,10 +129,12 @@ function CreatureField.New(species: CreatureCatalog.Species, position: Vector3, 
 		path = nil,
 		startAt = now,
 		offset = 0,
-		speed = species.flee,
+		speed = species.flee * (if m then m.flee else 1),
 		bornAt = now,
 		fails = 0,
 		mass = mass,
+		mutation = mutation,
+		city = city,
 		fight = nil,
 		onHook = nil,
 		hooks = {},

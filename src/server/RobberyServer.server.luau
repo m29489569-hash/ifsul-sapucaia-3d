@@ -60,7 +60,7 @@ local function speedOf(player: Player): number
 end
 
 local function isProtected(player: Player): boolean
-	return RobberyRules.IsProtected(player:GetAttribute("MaxSpeed"))
+	return RobberyRules.IsProtected(player:GetAttribute("Rebirths"))
 end
 
 local function isRobbable(player: Player): boolean
@@ -97,9 +97,9 @@ local function finish(match: Match, stolen: boolean, reason: string)
 				end
 			end
 			Cargo.Add(thief, item)
-			Cargo.Notify(thief, "stole", { species = item.species, coins = item.coins, from = victim.DisplayName })
+			Cargo.Notify(thief, "stole", { species = item.species, mutation = item.mutation, coins = item.coins, from = victim.DisplayName })
 			if victim.Parent then
-				Cargo.Notify(victim, "robbed", { species = item.species, coins = consolation, by = thief.DisplayName })
+				Cargo.Notify(victim, "robbed", { species = item.species, mutation = item.mutation, coins = consolation, by = thief.DisplayName })
 				setImmune(victim, ROBBED_IMMUNITY)
 				thief:SetAttribute("WantedBy", victim.UserId)
 				wantedUntil[thief] = os.clock() + WANTED_SECONDS
@@ -150,8 +150,8 @@ local function start(thief: Player, victim: Player, distance: number)
 	thief:SetAttribute("RopeTo", victim.UserId)
 	thief:SetAttribute("TowSpeed", math.min(speedOf(victim), RobberyRules.CHASE_MAX))
 	Cargo.Publish(victim)
-	eventRE:FireClient(thief, "start", { role = "thief", other = victim.UserId, species = item.species, rope = distance })
-	eventRE:FireClient(victim, "start", { role = "victim", other = thief.UserId, species = item.species, rope = distance })
+	eventRE:FireClient(thief, "start", { role = "thief", other = victim.UserId, species = item.species, mutation = item.mutation, rope = distance })
+	eventRE:FireClient(victim, "start", { role = "victim", other = thief.UserId, species = item.species, mutation = item.mutation, rope = distance })
 end
 
 castRE.OnServerEvent:Connect(function(player: Player, targetUserId: unknown, power: unknown)
@@ -325,7 +325,7 @@ local function onDied(player: Player, character: Model)
 			if species then
 				local angle = i * 2.1
 				local spot = root.Position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 12
-				CreatureField.Broadcast(CreatureField.New(species, spot, rng:NextNumber() ^ 2))
+				CreatureField.Broadcast(CreatureField.New(species, spot, rng:NextNumber() ^ 2, "", item.mutation))
 			end
 		end
 	end

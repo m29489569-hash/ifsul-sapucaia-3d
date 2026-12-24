@@ -1,5 +1,5 @@
 --!strict
--- Evento da lenda: a cada 10 a 15 minutos uma criatura gigante desperta perto de uma estação de Sapucaia.
+-- Evento da lenda: a cada 10 a 15 minutos uma criatura gigante desperta perto de uma estação.
 -- Todos podem laçá-la ao mesmo tempo. Quem ajuda ganha moedas; quem mais ajudou leva a lenda nas costas,
 -- e aí ela pode ser roubada como qualquer outra captura.
 -- Atributos no Workspace: LegendPhase ("soon" | "awake" | nil), LegendName, LegendPlace, LegendEndsAt, LegendHealth, LegendId.
@@ -13,11 +13,13 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
+local RebirthRules = require(IFSulFolder:WaitForChild("RebirthRules"))
 local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local Cargo = require(script.Parent:WaitForChild("Cargo"))
 local CityManager = require(script.Parent:WaitForChild("CityManager"))
 local CreatureField = require(script.Parent:WaitForChild("CreatureField"))
+local Missions = require(script.Parent:WaitForChild("Missions"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
 local RoadRoute = require(script.Parent:WaitForChild("RoadRoute"))
@@ -32,7 +34,11 @@ local HEALTH = 16 -- segundos de puxada ideal para um jogador sozinho
 local ROUTE_LENGTH = 2600
 local RETRY_SECONDS = 2.5
 local HELP_POOL = 900 -- moedas para quem mais ajudou; os demais recebem proporcionalmente
-local LEGENDS = { "boitata", "lobisomem" }
+local LEGENDS = {
+	sapucaia = { "boitata", "dragao_plastico" },
+	sao_leopoldo = { "dragao_sinos", "locomotiva" },
+	portao = { "guardiao", "mula" },
+} :: { [string]: { string } }
 
 type Fight = CreatureField.Fight
 
@@ -200,7 +206,7 @@ local function rewardAll(c: CreatureField.Creature): { [Player]: boolean }
 		local profile = PlayerData.Get(player)
 		local share = damage[player] / damage[top]
 		if profile and share >= 0.05 then
-			local coins = math.round(HELP_POOL * (0.25 + 0.75 * share))
+			local coins = math.round(HELP_POOL * (0.25 + 0.75 * share) * RebirthRules.CoinMultiplier(profile.rebirths))
 			local carries = false
 			if place == 1 then
 				local value = math.max(sp.coins, 2500)
@@ -210,21 +216,20 @@ local function rewardAll(c: CreatureField.Creature): { [Player]: boolean }
 				end
 			end
 			PlayerData.AddCoins(player, coins)
-			local record = profile.catches[sp.id]
-			profile.catches[sp.id] = {
-				count = (if record then record.count else 0) + 1,
-				best = math.max(if record then record.best else 0, kg),
-			}
-			player:SetAttribute("SpeciesCount", PlayerData.CountSpecies(profile))
+			local isNew, isRecord, record = PlayerData.RecordCatch(player, sp.id, kg)
+			Missions.Track(player, "legend", 1)
+			Missions.Track(player, "catch", 1, { rank = CreatureCatalog.RarityRank[sp.rarity], city = c.city })
+			if isNew then
+				Missions.Track(player, "species", 1)
+			end
 			rewarded[player] = true
 			resultRE:FireClient(player, "caught", {
 				species = sp.id,
 				kg = kg,
 				coins = coins,
-				isNew = record == nil,
-				isRecord = record ~= nil and kg > record.best,
-				count = profile.catches[sp.id].count,
-				best = profile.catches[sp.id].best,
+				isNew = isNew,
+				isRecord = isRecord,
+				record = record,
 				legend = true,
 				place = place,
 				carries = carries,
@@ -235,25 +240,23 @@ local function rewardAll(c: CreatureField.Creature): { [Player]: boolean }
 	return rewarded
 end
 
--- Estação de Sapucaia mais perto de quem está jogando, para todos conseguirem chegar
+-- Estação mais perto de quem está jogando, para todos conseguirem chegar
 local function chooseStation(): SafeZones.Station?
 	local best: SafeZones.Station? = nil
 	local bestScore = math.huge
 	for _, station in ipairs(SafeZones.List) do
-		if station.city == "sapucaia" then
-			local score = rng:NextNumber(0, 3500)
-			local count = 0
-			for _, player in ipairs(Players:GetPlayers()) do
-				local root = CreatureField.RootOf(player)
-				if root then
-					score += CreatureField.Distance(root.Position, station.cframe.Position)
-					count += 1
-				end
+		local score = rng:NextNumber(0, 3500)
+		local count = 0
+		for _, player in ipairs(Players:GetPlayers()) do
+			local root = CreatureField.RootOf(player)
+			if root then
+				score += CreatureField.Distance(root.Position, station.cframe.Position)
+				count += 1
 			end
-			if count > 0 and score < bestScore then
-				best = station
-				bestScore = score
-			end
+		end
+		if count > 0 and score < bestScore then
+			best = station
+			bestScore = score
 		end
 	end
 	return best
@@ -283,7 +286,8 @@ end
 
 local function runEvent(): boolean
 	local station = chooseStation()
-	local species = CreatureCatalog.Get(LEGENDS[rng:NextInteger(1, #LEGENDS)])
+	local options = if station then LEGENDS[station.city] else nil
+	local species = if options then CreatureCatalog.Get(options[rng:NextInteger(1, #options)]) else nil
 	if not station or not species then
 		return false
 	end
@@ -300,7 +304,7 @@ local function runEvent(): boolean
 	table.clear(retryAt)
 	totalDamage = 0
 	needed = HEALTH
-	local c = CreatureField.New(species, firstRoute[1], 1)
+	local c = CreatureField.New(species, firstRoute[1], 1, station.city)
 	c.speed = SPEED
 	c.onHook = hook
 	legend = c

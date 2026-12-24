@@ -2,6 +2,8 @@
 -- Curva de evolução da corrida: metros de treino -> velocidade máxima.
 -- Curiosidade útil: na escala do mapa (0,28 m por stud), 1 stud/s equivale a ~1 km/h.
 
+local RebirthRules = require(script.Parent:WaitForChild("RebirthRules"))
+
 local SpeedCurve = {}
 
 SpeedCurve.WALK = 16
@@ -12,7 +14,7 @@ SpeedCurve.HALF_POINTS = 60000
 SpeedCurve.EXPONENT = 0.6
 SpeedCurve.KMH_PER_STUD = 0.28 * 3.6
 -- Cada espécie descoberta acelera o treino
-SpeedCurve.BONUS_PER_SPECIES = 0.1
+SpeedCurve.BONUS_PER_SPECIES = 0.05
 
 local SPAN = SpeedCurve.CAP - SpeedCurve.BASE
 
@@ -52,8 +54,8 @@ function SpeedCurve.Milestone(points: number): (number, number, number)
 	return current, nextKmh, math.clamp((points - from) / math.max(1, to - from), 0, 1)
 end
 
-function SpeedCurve.TrainMultiplier(speciesCount: number): number
-	return 1 + speciesCount * SpeedCurve.BONUS_PER_SPECIES
+function SpeedCurve.TrainMultiplier(speciesCount: number, rebirths: number): number
+	return (1 + speciesCount * SpeedCurve.BONUS_PER_SPECIES) * RebirthRules.TrainMultiplier(rebirths)
 end
 
 -- Cor do rastro por faixa de velocidade máxima

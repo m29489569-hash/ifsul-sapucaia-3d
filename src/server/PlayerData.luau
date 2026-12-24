@@ -5,8 +5,10 @@
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local SpeedCurve = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("SpeedCurve"))
 local ProfileStore = require(script.Parent:WaitForChild("ProfileStore"))
 
 export type Profile = ProfileStore.Profile
@@ -153,6 +155,64 @@ function PlayerData.CountSpecies(profile: Profile): number
 		n += 1
 	end
 	return n
+end
+
+-- Registra uma captura no álbum. Devolve se a espécie é nova e se bateu o recorde de peso.
+function PlayerData.RecordCatch(player: Player, speciesId: string, kg: number, mutation: string?): (boolean, boolean, any)
+	local profile = profiles[player]
+	if not profile then
+		return false, false, nil
+	end
+	local old = profile.catches[speciesId]
+	local mutations = if old then old.mutations else nil
+	if mutation then
+		mutations = if mutations then table.clone(mutations) else {}
+		mutations[mutation] = true
+	end
+	local record = {
+		count = (if old then old.count else 0) + 1,
+		best = math.max(if old then old.best else 0, kg),
+		mutations = mutations,
+	}
+	profile.catches[speciesId] = record
+	PlayerData.PublishProgress(player)
+	return old == nil, old ~= nil and kg > old.best, record
+end
+
+-- Pontos de treino e a velocidade que eles valem (muda enquanto o jogador corre)
+function PlayerData.PublishSpeed(player: Player, profile: Profile)
+	local maxSpeed = SpeedCurve.MaxSpeed(profile.points)
+	player:SetAttribute("Points", profile.points)
+	player:SetAttribute("MaxSpeed", maxSpeed)
+	local stats = player:FindFirstChild("leaderstats")
+	local stat = if stats then stats:FindFirstChild("km/h") else nil
+	if stat and stat:IsA("IntValue") then
+		stat.Value = math.floor(SpeedCurve.ToKmh(maxSpeed) + 1e-6)
+	end
+end
+
+-- Atributos públicos: velocidade, SpeciesCount, Rebirths e os números do placar
+function PlayerData.PublishProgress(player: Player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	PlayerData.PublishSpeed(player, profile)
+	player:SetAttribute("SpeciesCount", PlayerData.CountSpecies(profile))
+	player:SetAttribute("Rebirths", profile.rebirths)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		local total = 0
+		for _, rec in pairs(profile.catches) do
+			total += rec.count
+		end
+		for name, value in pairs({ Capturas = total, Renasc = profile.rebirths }) do
+			local stat = stats:FindFirstChild(name)
+			if stat and stat:IsA("IntValue") then
+				stat.Value = value
+			end
+		end
+	end
 end
 
 function PlayerData.Start()

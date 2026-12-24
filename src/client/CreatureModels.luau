@@ -1,7 +1,12 @@
 --!strict
 -- Modelos das criaturas, montados por código (frente = -Z, origem no chão) e animados por pose.
+-- As 10 primeiras estão aqui; as outras 50 ficam em CreatureDesigns.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+
+local Mutations = require(ReplicatedStorage:WaitForChild("IFSul"):WaitForChild("Mutations"))
+local createDesigns = require(script.Parent:WaitForChild("CreatureDesigns"))
 
 export type Limb = { kind: string, pivot: Vector3, phase: number, index: number }
 export type Rig = {
@@ -13,6 +18,7 @@ export type Rig = {
 	hover: number,
 	stride: number,
 	scale: number,
+	rainbow: { number }?, -- tom de cada peça da mutação arco-íris
 }
 
 local CreatureModels = {}
@@ -26,6 +32,8 @@ type Builder = {
 	rig: Rig,
 	E: (size: Vector3, pos: Vector3, color: Color3, limb: Limb?, rot: Vector3?, material: Enum.Material?) -> BasePart,
 	B: (size: Vector3, pos: Vector3, color: Color3, limb: Limb?, rot: Vector3?, material: Enum.Material?) -> BasePart,
+	-- Cilindro: size.X é o comprimento, deitado no eixo X
+	C: (size: Vector3, pos: Vector3, color: Color3, limb: Limb?, rot: Vector3?, material: Enum.Material?) -> BasePart,
 }
 
 local function newBuilder(name: string, height: number): Builder
@@ -42,7 +50,7 @@ local function newBuilder(name: string, height: number): Builder
 		scale = 1,
 	}
 	local function add(
-		round: boolean,
+		shape: string,
 		size: Vector3,
 		pos: Vector3,
 		color: Color3,
@@ -60,7 +68,9 @@ local function newBuilder(name: string, height: number): Builder
 		part.CanQuery = false
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
-		if round then
+		if shape == "cylinder" then
+			part.Shape = Enum.PartType.Cylinder
+		elseif shape == "ball" then
 			local mesh = Instance.new("SpecialMesh")
 			mesh.MeshType = Enum.MeshType.Sphere
 			mesh.Parent = part
@@ -78,10 +88,13 @@ local function newBuilder(name: string, height: number): Builder
 	return {
 		rig = rig,
 		E = function(size, pos, color, limb, rot, material)
-			return add(true, size, pos, color, limb, rot, material)
+			return add("ball", size, pos, color, limb, rot, material)
 		end,
 		B = function(size, pos, color, limb, rot, material)
-			return add(false, size, pos, color, limb, rot, material)
+			return add("block", size, pos, color, limb, rot, material)
+		end,
+		C = function(size, pos, color, limb, rot, material)
+			return add("cylinder", size, pos, color, limb, rot, material)
 		end,
 	}
 end
@@ -348,9 +361,78 @@ function builders.boitata(): Rig
 	return b.rig
 end
 
-function CreatureModels.Build(id: string): Rig
+for id, build in
+	pairs(createDesigns({
+		newBuilder = newBuilder,
+		limb = limb,
+		eyes = eyes,
+		fourLegs = fourLegs,
+		birdLegs = birdLegs,
+		wings = wings,
+	}))
+do
+	builders[id] = build
+end
+
+function CreatureModels.Has(id: string): boolean
+	return builders[id] ~= nil
+end
+
+-- Pinta e redimensiona conforme a mutação. Olhos e detalhes pretos continuam pretos.
+local function applyMutation(rig: Rig, id: string)
+	local m = Mutations.Get(id)
+	if not m then
+		return
+	end
+	if id == "ouro" or id == "raio" or id == "arco_iris" then
+		local hues: { number } = {}
+		for i, part in ipairs(rig.parts) do
+			local dark = part.Color.R + part.Color.G + part.Color.B < 0.4
+			if dark then
+				hues[i] = -1
+				continue
+			end
+			local _, _, value = part.Color:ToHSV()
+			hues[i] = (rig.offsets[i].Position.Z * 0.09 + rig.offsets[i].Position.Y * 0.05) % 1
+			if id == "ouro" then
+				part.Color = rgb(255, 196, 38):Lerp(rgb(255, 240, 150), value * 0.5)
+				part.Material = Enum.Material.Metal
+				part.Reflectance = 0.25
+			elseif id == "raio" then
+				part.Color = rgb(28, 96, 190):Lerp(rgb(170, 244, 255), value)
+				part.Material = if i % 3 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			end
+		end
+		if id == "arco_iris" then
+			rig.rainbow = hues
+		end
+		local sparkles = Instance.new("ParticleEmitter")
+		sparkles.Color = ColorSequence.new(m.color)
+		sparkles.LightEmission = 1
+		sparkles.Size = NumberSequence.new(0.5, 0)
+		sparkles.Lifetime = NumberRange.new(0.5, 1)
+		sparkles.Rate = 14
+		sparkles.Speed = NumberRange.new(2, 5)
+		sparkles.SpreadAngle = Vector2.new(180, 180)
+		sparkles.Parent = rig.parts[1]
+		local light = Instance.new("PointLight")
+		light.Color = m.color
+		light.Brightness = 2
+		light.Range = 16
+		light.Parent = rig.parts[1]
+	end
+	if m.scale ~= 1 then
+		CreatureModels.Scale(rig, m.scale)
+	end
+end
+
+function CreatureModels.Build(id: string, mutation: string?): Rig
 	local builder = builders[id] or builders.caramelo
-	return builder()
+	local rig = builder()
+	if mutation then
+		applyMutation(rig, mutation)
+	end
+	return rig
 end
 
 -- Redimensiona um rig recém-criado (carga nas costas e lendas)
@@ -394,6 +476,12 @@ local function limbCFrame(l: Limb, t: number, pace: number, stride: number, scal
 		return pivot * CFrame.Angles(0, 0, flap * l.index) * pivot:Inverse()
 	elseif l.kind == "tail" then
 		return pivot * CFrame.Angles(0, math.sin(t * (if pace > 0.05 then 12 else 6)) * 0.4, 0) * pivot:Inverse()
+	elseif l.kind == "wheel" then
+		return pivot * CFrame.Angles(-t * 14 * math.min(1.4, pace), 0, 0) * pivot:Inverse()
+	elseif l.kind == "bellows" then
+		return CFrame.new(math.sin(t * 5) * 0.22 * l.index * scale, 0, 0)
+	elseif l.kind == "jaw" then
+		return pivot * CFrame.Angles(math.max(0, math.sin(t * 7)) * -0.5, 0, 0) * pivot:Inverse()
 	elseif l.kind == "cape" then
 		return pivot * CFrame.Angles(0.25 * pace + math.sin(t * 9) * 0.08, 0, 0) * pivot:Inverse()
 	elseif l.kind == "snake" then
@@ -409,6 +497,14 @@ function CreatureModels.Pose(rig: Rig, root: CFrame, t: number, pace: number, di
 		then math.abs(math.sin(t * rig.stride * (0.6 + pace))) * 0.35
 		else math.sin(t * 2.2) * 0.06
 	local base = root * CFrame.new(0, bob * rig.scale + rig.hover * (1 + math.sin(t * 2.6) * 0.12), 0)
+	local rainbow = rig.rainbow
+	if rainbow then
+		for i, part in ipairs(rig.parts) do
+			if rainbow[i] >= 0 then
+				part.Color = Color3.fromHSV((rainbow[i] + t * 0.35) % 1, 0.75, 1)
+			end
+		end
+	end
 	local frames = table.create(#rig.parts) :: { CFrame }
 	for i, offset in ipairs(rig.offsets) do
 		local l = rig.limbs[i]
@@ -424,8 +520,8 @@ function CreatureModels.Pose(rig: Rig, root: CFrame, t: number, pace: number, di
 end
 
 -- Coloca a criatura em um ViewportFrame (álbum e tela de captura)
-function CreatureModels.Portrait(viewport: ViewportFrame, id: string, silhouette: boolean): Rig
-	local rig = CreatureModels.Build(id)
+function CreatureModels.Portrait(viewport: ViewportFrame, id: string, silhouette: boolean, mutation: string?): Rig
+	local rig = CreatureModels.Build(id, mutation)
 	for _, part in ipairs(rig.parts) do
 		if silhouette then
 			part.Color = rgb(12, 16, 20)

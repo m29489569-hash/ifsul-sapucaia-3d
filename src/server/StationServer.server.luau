@@ -14,6 +14,7 @@ local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local Cargo = require(script.Parent:WaitForChild("Cargo"))
 local CityManager = require(script.Parent:WaitForChild("CityManager"))
 local CreatureField = require(script.Parent:WaitForChild("CreatureField"))
+local Missions = require(script.Parent:WaitForChild("Missions"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
 
@@ -133,6 +134,7 @@ end
 -- ===================== Presença =====================
 
 local lastTravel: { [Player]: number } = {}
+local lastStation: { [Player]: string } = {}
 
 local function publishStations(player: Player, profile: PlayerData.Profile)
 	local ids: { string } = {}
@@ -154,6 +156,12 @@ local function update(player: Player)
 	if not profile or not station then
 		return
 	end
+	if lastStation[player] ~= station.id then
+		if lastStation[player] then
+			Missions.Track(player, "station", 1)
+		end
+		lastStation[player] = station.id
+	end
 	if not profile.stations[station.id] then
 		profile.stations[station.id] = true
 		publishStations(player, profile)
@@ -162,7 +170,8 @@ local function update(player: Player)
 	end
 	-- Durante uma disputa o item ainda não está decidido
 	if #profile.cargo > 0 and player:GetAttribute("Lassoing") ~= true then
-		Cargo.Bank(player, station.name)
+		local count = Cargo.Bank(player, station.name)
+		Missions.Track(player, "bank", 1, { count = count })
 	end
 end
 
@@ -231,6 +240,7 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerRemoving:Connect(function(player: Player)
 	lastTravel[player] = nil
+	lastStation[player] = nil
 end)
 
 while true do

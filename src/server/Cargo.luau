@@ -1,11 +1,12 @@
 --!strict
 -- Capturas nas costas: valem moedas só depois de guardadas em uma zona segura e, até lá, podem ser roubadas.
--- Atributos públicos no Player: Cargo ("id,id,id"), CargoValue, Protected.
+-- Atributos públicos no Player: Cargo ("especie,especie:mutacao"), CargoValue.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local ProfileStore = require(script.Parent:WaitForChild("ProfileStore"))
@@ -33,12 +34,12 @@ function Cargo.Publish(player: Player)
 	local ids: { string } = {}
 	local value = 0
 	for _, item in ipairs(Cargo.List(player)) do
-		table.insert(ids, item.species)
+		table.insert(ids, Mutations.Encode(item.species, item.mutation))
 		value += item.coins
 	end
 	local held = contested[player]
 	if held then
-		table.insert(ids, 1, held.species)
+		table.insert(ids, 1, Mutations.Encode(held.species, held.mutation))
 		value += held.coins
 	end
 	player:SetAttribute("Cargo", if #ids > 0 then table.concat(ids, ",") else nil)
@@ -100,10 +101,11 @@ function Cargo.TakeAll(player: Player): { Item }
 	return items
 end
 
-function Cargo.Bank(player: Player, place: string)
+-- Devolve quantas capturas foram guardadas
+function Cargo.Bank(player: Player, place: string): number
 	local items = Cargo.TakeAll(player)
 	if #items == 0 then
-		return
+		return 0
 	end
 	local sum = 0
 	for _, item in ipairs(items) do
@@ -113,6 +115,7 @@ function Cargo.Bank(player: Player, place: string)
 	local coins = math.round(sum * bonus)
 	PlayerData.AddCoins(player, coins)
 	Cargo.Notify(player, "banked", { count = #items, coins = coins, bonus = bonus, place = place })
+	return #items
 end
 
 return Cargo

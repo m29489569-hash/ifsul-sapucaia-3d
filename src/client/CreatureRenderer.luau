@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
@@ -24,6 +25,7 @@ export type State = {
 	offset: number,
 	speed: number,
 	legend: boolean,
+	mutation: string?,
 	hooks: { number }, -- UserIds de quem está com a corda presa
 	current: Vector3, -- posição no chão calculada no último quadro
 	facing: Vector3,
@@ -40,6 +42,7 @@ local SHOW_DISTANCE = 700
 local HIDE_DISTANCE = 800
 local LEGEND_DISTANCE = 3000
 local LEGEND_SCALE = 2.6
+local LEGEND_HEIGHT = 20
 local ROAD_Y = 0.15
 
 local states: { [number]: State } = {}
@@ -94,11 +97,17 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.3
 	label.Text = s.species.name
+	local m = Mutations.Get(s.mutation)
+	if m then
+		label.Text = Mutations.Tag(m) .. "\n" .. s.species.name
+		label.TextColor3 = m.color
+		gui.MaxDistance = 420 -- vale a pena ver de longe
+	end
 	label.Parent = gui
-	if CreatureCatalog.RarityRank[s.species.rarity] >= 3 then
+	if m or CreatureCatalog.RarityRank[s.species.rarity] >= 3 then
 		local highlight = Instance.new("Highlight")
 		highlight.FillTransparency = 1
-		highlight.OutlineColor = color
+		highlight.OutlineColor = if m then m.color else color
 		highlight.OutlineTransparency = 0.1
 		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 		highlight.Parent = rig.model
@@ -139,6 +148,7 @@ local function apply(data: any)
 		offset = data.offset,
 		speed = data.speed,
 		legend = data.legend == true,
+		mutation = data.mutation,
 		hooks = data.hooks,
 		current = if previous then previous.current else data.position,
 		facing = if previous then previous.facing else CFrame.Angles(0, data.id * 2.4, 0).LookVector,
@@ -210,9 +220,9 @@ local function update(dt: number)
 			destroyRig(s)
 			rig = nil
 		elseif not rig and flatDistance < (if s.legend then LEGEND_DISTANCE else SHOW_DISTANCE) then
-			local built = CreatureModels.Build(s.species.id)
+			local built = CreatureModels.Build(s.species.id, s.mutation)
 			if s.legend then
-				CreatureModels.Scale(built, LEGEND_SCALE)
+				CreatureModels.Scale(built, math.min(LEGEND_SCALE, LEGEND_HEIGHT / built.height))
 				createBeacon(s, built)
 			end
 			createLabel(s, built)

@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
@@ -21,12 +22,15 @@ local remotes = IFSulFolder:WaitForChild("Remotes")
 local noticeRE = remotes:WaitForChild("WorldNotice") :: RemoteEvent
 local announceRE = remotes:WaitForChild("CatchAnnounce") :: RemoteEvent
 
+local rebornRE = remotes:WaitForChild("RebirthAnnounce") :: RemoteEvent
+
 local FLAT = Vector3.new(1, 0, 1)
 local DARK = Color3.fromRGB(16, 22, 28)
 local GREEN = LassoHud.Colors.Good
 local YELLOW = LassoHud.Colors.Warn
 local RED = LassoHud.Colors.Bad
 local BLUE = Color3.fromRGB(96, 170, 255)
+local PURPLE = Color3.fromRGB(190, 130, 255)
 local GOLD = CreatureCatalog.RarityColors["Lendário"]
 local ARRIVED = 45
 
@@ -177,9 +181,9 @@ end
 local goodSound = sound("rbxasset://sounds/electronicpingshort.wav", 0.6, 1)
 local badSound = sound("rbxasset://sounds/bass.wav", 0.7, 0.8)
 
-local function nameOf(speciesId: string): string
-	local species = CreatureCatalog.Get(speciesId)
-	return if species then species.name else "a captura"
+local function nameOf(data: any): string
+	local species = CreatureCatalog.Get(data.species)
+	return if species then Mutations.FullName(species.name, data.mutation) else "a captura"
 end
 
 local NOTICES: { [string]: (data: any) -> (string, Color3, number) } = {
@@ -191,10 +195,10 @@ local NOTICES: { [string]: (data: any) -> (string, Color3, number) } = {
 		return string.format("%s desbloqueada! +%d moedas", data.name, data.coins), GREEN, 3.2
 	end,
 	stole = function(data)
-		return string.format("Você roubou %s! Corra para guardar!", nameOf(data.species)), YELLOW, 3.2
+		return string.format("Você roubou %s! Corra para guardar!", nameOf(data)), YELLOW, 3.2
 	end,
 	robbed = function(data)
-		return string.format("%s roubou %s! Vá atrás!", data.by, nameOf(data.species)), RED, 3.6
+		return string.format("%s roubou %s! Vá atrás!", data.by, nameOf(data)), RED, 3.6
 	end,
 	defended = function(data)
 		return string.format("Você se soltou de %s!", data.by), GREEN, 2.6
@@ -207,6 +211,9 @@ local NOTICES: { [string]: (data: any) -> (string, Color3, number) } = {
 	end,
 	legendgone = function(data)
 		return string.format("%s voltou para a escuridão...", data.name), GOLD, 3
+	end,
+	mission = function(data)
+		return string.format("Missão concluída: %s!", data.text), GREEN, 3
 	end,
 	finder = function()
 		return "O buscador só funciona dentro do câmpus", YELLOW, 2.4
@@ -239,15 +246,25 @@ Workspace:GetAttributeChangedSignal("LegendPhase"):Connect(function()
 end)
 
 local newsUntil = 0
-announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: number)
+announceRE.OnClientEvent:Connect(function(who: string, speciesId: string, kg: number, mutation: string?)
 	local species = CreatureCatalog.Get(speciesId)
 	if species then
 		show(
 			newsPanel,
 			who .. " laçou",
-			string.format("%s  •  %s", species.name, CreatureCatalog.FormatMass(kg)),
+			string.format("%s  •  %s", Mutations.FullName(species.name, mutation), CreatureCatalog.FormatMass(kg)),
 			CreatureCatalog.RarityColors[species.rarity]
 		)
+		newsUntil = os.clock() + 6
+	end
+end)
+
+rebornRE.OnClientEvent:Connect(function(userId: number, who: string, rebirths: number)
+	if userId == player.UserId then
+		LassoHud.Toast(string.format("Renascimento %d! Treino mais rápido para sempre!", rebirths), PURPLE, 4)
+		goodSound:Play()
+	else
+		show(newsPanel, who, string.format("Chegou ao renascimento %d", rebirths), PURPLE)
 		newsUntil = os.clock() + 6
 	end
 end)

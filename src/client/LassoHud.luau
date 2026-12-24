@@ -9,6 +9,8 @@ local UserInputService = game:GetService("UserInputService")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
+local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
+local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
 
@@ -346,7 +348,12 @@ function LassoHud.ShowCatch(data: any)
 	viewport.BackgroundColor3 = color:Lerp(DARK, 0.7)
 	viewport.Parent = card
 	corner(viewport, 12)
-	local rig = CreatureModels.Portrait(viewport, species.id, false)
+	local rig = CreatureModels.Portrait(viewport, species.id, false, data.mutation)
+	local mutation = Mutations.Get(data.mutation)
+	if mutation then
+		stroke.Color = mutation.color
+		stroke.Thickness = 4
+	end
 
 	if data.isNew or data.isRecord then
 		local tag = label(card, UDim2.fromOffset(120, 24), UDim2.new(0.5, -60, 0, -12), 15, Enum.Font.GothamBlack)
@@ -360,7 +367,10 @@ function LassoHud.ShowCatch(data: any)
 	name.Text = species.name
 	name.TextColor3 = color
 	local detail = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 165), 14, Enum.Font.GothamSemibold)
-	detail.Text = species.rarity .. "  •  " .. CreatureCatalog.FormatMass(data.kg)
+	detail.Text = (if mutation then Mutations.Tag(mutation) .. "  •  " else "") .. species.rarity .. "  •  " .. CreatureCatalog.FormatMass(data.kg)
+	if mutation then
+		detail.TextColor3 = mutation.color
+	end
 	local coins = label(card, UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 186), 19, Enum.Font.GothamBlack)
 	coins.Text = string.format(if data.legend then "+%d moedas" else "Vale %d moedas", data.coins)
 	coins.TextColor3 = YELLOW
@@ -369,7 +379,7 @@ function LassoHud.ShowCatch(data: any)
 		extra.Text = if data.carries then "Você liderou! Guarde a lenda logo!" else string.format("Você foi o %dº que mais ajudou", data.place)
 		extra.TextColor3 = if data.carries then GREEN else Config.Colors.TextPrimary
 	elseif data.isNew then
-		extra.Text = "Treino de corrida +10% para sempre"
+		extra.Text = string.format("Treino de corrida +%d%% para sempre", math.round(SpeedCurve.BONUS_PER_SPECIES * 100))
 		extra.TextColor3 = GREEN
 	else
 		extra.Text = "Leve até uma zona segura"
