@@ -13,6 +13,7 @@ local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Rope = require(script.Parent:WaitForChild("Rope"))
 
 local CargoRenderer = {}
@@ -125,7 +126,7 @@ local function build(entry: Entry, player: Player, root: BasePart, cargo: string
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.Font = UiKit.Font
 	label.TextSize = 14
 	label.TextStrokeTransparency = 0.3
 	label.Parent = gui

@@ -58,7 +58,7 @@ local function buildStation(station: SafeZones.Station, parent: Instance)
 			label.BackgroundTransparency = 1
 			label.Size = UDim2.fromScale(0.94, if i == 1 then 0.6 else 0.3)
 			label.Position = UDim2.fromScale(0.03, if i == 1 then 0.06 else 0.64)
-			label.Font = if i == 1 then Enum.Font.GothamBlack else Enum.Font.GothamBold
+			label.Font = Enum.Font.FredokaOne
 			label.TextScaled = true
 			label.TextColor3 = Color3.new(1, 1, 1)
 			label.Text = text

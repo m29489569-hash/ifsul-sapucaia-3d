@@ -10,3 +10,5 @@
 - **Tipografia Web — Archivo Black** (`site/public/fonts/archivo-black-*.woff2`) — Omnibus-Type — Licença: **SIL Open Font License 1.1 (OFL)** — https://github.com/Omnibus-Type/Archivo
 - **Tipografia Web — Inter** (`site/public/fonts/inter-*.woff2`) — Rasmus Andersson — Licença: **SIL Open Font License 1.1 (OFL)** — https://rsms.me/inter/
 - **Mapas e Ortofoto de Referência Interna** (`assets/ref/plantas_e_mapas/*`, não redistribuídos como assets de build via `.gdignore`) — Mapa das Salas DEPEN IFSul Câmpus Sapucaia do Sul, OpenStreetMap & Esri World Imagery — Uso exclusivo de referência cartográfica e de implantação
+- **Tema da interface e ícones de loja, calendário e tênis** (`src/client/UiKit.luau`) — Adaptados do "Free Simulator UI Pack", de SpartanXGeneral (só a parte visual, sem os scripts) — Roblox Creator Store, gratuito — https://create.roblox.com/store/asset/100494717200664
+- **Ícones de mapa e livro** (`src/client/UiKit.luau`) — Roblox Creator Store, gratuitos — https://create.roblox.com/store/asset/82880191469725 e https://create.roblox.com/store/asset/91670004464678

@@ -23,7 +23,10 @@ ifsul-sapucaia-3d/
 │   │   ├── Config.luau             # Constantes métricas, cores institucionais, iluminação
 │   │   ├── CityStyle.luau          # Raios de streaming, materiais e categorias da malha urbana
 │   │   ├── SpeedCurve.luau         # Metros de treino -> velocidade máxima (28 a 400 studs/s ≈ km/h)
-│   │   ├── CreatureCatalog.luau    # 10 criaturas: raridade, habitat, fuga, força, recompensa
+│   │   ├── CreatureCatalog.luau   # 60 criaturas: cidade, raridade, habitat, fuga, força, recompensa
+│   │   ├── Mutations.luau          # 5 mutações: chance, valor, tamanho e força
+│   │   ├── RebirthRules.luau       # Requisitos e bônus do renascimento
+│   │   ├── MissionCatalog.luau     # Missões do dia e sorteio por jogador/dia
 │   │   ├── LassoMath.luau          # Regras puras do arremesso e da disputa (servidor e cliente)
 │   │   ├── RobberyRules.luau       # Regras puras da carga, da perseguição e do roubo entre jogadores
 │   │   ├── SafeZones.luau          # Câmpus e círculos das estações: onde se guarda, viaja e ninguém rouba
@@ -34,8 +37,11 @@ ifsul-sapucaia-3d/
 │   │   └── CityMapData.luau        # GERADO por tools/city/sync_city_map_data.py (não editar à mão)
 │   ├── server/                     # -> ServerScriptService.IFSul
 │   │   ├── CampusBuilder.luau      # Decodificador/construtor do mapa a partir de campus_geometry.zst.b64
+│   │   ├── SurfaceFix.luau         # Separa faces coplanares do câmpus (evita cintilação)
 │   │   ├── ProfileStore.luau       # Leitura/gravação de perfil com trava de sessão (testável com store falso)
 │   │   ├── PlayerData.luau         # Dono do progresso: carrega, salva (90 s, saída, fechamento) e expõe Coins
+│   │   ├── Missions.luau           # Estado, contagem e prêmio das missões do dia
+│   │   ├── GoalServer.server.luau  # Remotes das Metas: resgate e renascimento
 │   │   ├── ProgressServer.server.luau # Mede a corrida, dá treino, leaderstats e rastro
 │   │   ├── CreatureServer.server.luau # Aparição, arremesso, disputa e recompensa (autoridade)
 │   │   ├── CreatureField.luau      # Registro das criaturas vivas (estado, posição e envio aos clientes)
@@ -56,17 +62,20 @@ ifsul-sapucaia-3d/
 │   │   └── CampusServer.server.luau# Dia/Noite e buscador de salas (só para quem já está no câmpus)
 │   └── client/                     # -> StarterPlayer.StarterPlayerScripts.IFSul
 │       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, viagem entre estações e GPS [M])
+│       ├── UiKit.luau                  # Tema de todas as telas: cores, fonte, ícones, botões e janelas
 │       ├── RunController.client.luau   # Corrida com embalo, reboque do laço, câmera e velocímetro
 │       ├── RunState.luau               # Estado compartilhado corrida <-> laço
 │       ├── LassoController.client.luau # Mira, arremesso, disputa, radar e álbum
 │       ├── LassoHud.luau               # Interface do laço
 │       ├── CreatureModels.luau         # Modelos e animação das criaturas (por código)
+│       ├── CreatureDesigns.luau        # As outras 50 criaturas, a partir de moldes
 │       ├── CreatureRenderer.luau       # Desenha criaturas e cordas a partir dos estados do servidor
 │       ├── CargoRenderer.luau          # Capturas nas costas, etiqueta e corda do roubo
 │       ├── Rope.luau                   # Corda visual entre a mão e um ponto
 │       ├── WorldHud.client.luau        # Painéis de zona segura, carga, GPS e lenda; avisos
 │       ├── Gps.luau                    # Destino marcado no mapa
 │       ├── AlbumModal.luau             # Álbum de criaturas
+│       ├── GoalsModal.luau             # Janela Metas [J]: missões e renascimento
 │       └── CampusHUD.client.luau   # HUD institucional, Loja [B], Buscador [G], Mapa [M] e Dia/Noite [N]
 ├── tools/                          # Utilitários Python de manutenção
 │   ├── sync_campus_data.py         # Sincroniza data/*.json -> src/shared/CampusData.luau
@@ -122,6 +131,11 @@ ifsul-sapucaia-3d/
 - **Disputa:** o servidor roda `LassoMath.Step` e decide o resultado; o cliente só prevê. Mudou um número em `LassoMath` ou `CreatureCatalog`? Simule antes jogadores atentos e distraídos.
 - **Progresso:** altere dados do jogador só via `PlayerData`. Campos novos precisam de valor padrão em `ProfileStore.Sanitize`. No Studio sem "Enable Studio Access to API Services" a sessão fica `offline` e nada é gravado.
 - **Moedas só ao guardar:** a captura entra em `Cargo` e vira moedas quando `StationServer` vê o jogador em zona segura. Durante um roubo o item sai do perfil da vítima (`Cargo.Contest`) e volta por `Cargo.Settle`: nunca deixe a mesma captura em dois lugares.
+- **Mutação** acompanha a captura em todo lugar (`mutation` na criatura, na carga e no perfil; `"especie:mutacao"` no atributo público `Cargo`). Use `Mutations.Encode/Decode/FullName/Tag`.
+- **Renascimento** zera só `points`. Os bônus saem de `RebirthRules`; quem tem 0 renascimentos não rouba nem é roubado.
+- **Missões:** o servidor conta com `Missions.Track(player, evento, quantidade, contexto)`. Evento novo precisa existir em `MissionCatalog`.
+- **Interface:** toda tela nova usa `UiKit` (`Window`, `Button`, `Label`, `Bar`, `Skin`, `Fit`). Não crie fonte, cor ou contorno à parte. Janela aberta com `UiKit.Window` já fecha as outras e esconde o HUD. Confira no simulador: celular (`iphone_7`), `vga`, tablet e PC.
+- **Imagens da Creator Store:** o ID do decalque não serve em `ImageLabel`; use o `Texture` de dentro dele.
 - **`Lassoing` é a trava única** de disputa (criatura, lenda ou roubo): bloqueia novo arremesso, loja, viagem e guardar.
 - **Estações:** edite `data/stations.json` e rode `python -m tools.city.place_stations`; rode também sempre que regerar uma cidade.
 - **Testar com 2 jogadores:** `StudioTestService:ExecuteMultiplayerTestAsync(2, args)` no Edit. As janelas abertas não respondem ao MCP, então o roteiro precisa estar em um Script temporário que termina com `EndTest`. `Workspace.LegendNow = true` (servidor, só no Studio) antecipa a lenda.

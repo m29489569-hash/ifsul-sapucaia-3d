@@ -13,6 +13,7 @@ local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local Rope = require(script.Parent:WaitForChild("Rope"))
 
 export type State = {
@@ -92,7 +93,7 @@ local function createLabel(s: State, rig: CreatureModels.Rig)
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.Font = UiKit.Font
 	label.TextSize = if s.legend then 22 else 15
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.3

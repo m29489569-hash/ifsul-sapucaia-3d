@@ -19,6 +19,7 @@ local RoutePath = require(IFSulFolder:WaitForChild("RoutePath"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local AlbumModal = require(script.Parent:WaitForChild("AlbumModal"))
 local GoalsModal = require(script.Parent:WaitForChild("GoalsModal"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
@@ -127,29 +128,9 @@ end
 
 local mainHud = playerGui:WaitForChild("IFSulHUD") :: ScreenGui
 local album = AlbumModal.Init(mainHud)
-local topBar = mainHud:WaitForChild("TopLeftHud")
-local mapButton = topBar:WaitForChild("MapButton") :: TextButton
+local menu = mainHud:WaitForChild("TopLeftHud"):WaitForChild("Menu")
 
--- Botões extras da barra: copiam o do Mapa e acompanham o tamanho dele
-local function barButton(name: string, text: string, order: number, color: Color3, strokeColor: Color3): TextButton
-	local button = mapButton:Clone()
-	button.Name = name
-	button.LayoutOrder = order
-	button.Text = text
-	button.BackgroundColor3 = color
-	local stroke = button:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = strokeColor
-	end
-	button.Parent = topBar
-	mapButton:GetPropertyChangedSignal("Size"):Connect(function()
-		button.Size = mapButton.Size
-		button.TextSize = mapButton.TextSize
-	end)
-	return button
-end
-
-local albumButton = barButton("AlbumButton", "Álbum", 4, Color3.fromRGB(150, 84, 200), Color3.fromRGB(214, 160, 255))
+local albumButton = UiKit.MenuButton(menu, "AlbumButton", "Álbum", UiKit.Colors.Special, UiKit.Icons.Album, 3)
 albumButton.Activated:Connect(album.Toggle)
 albumAction.Pressed:Connect(function()
 	if not UserInputService:GetFocusedTextBox() then
@@ -158,7 +139,7 @@ albumAction.Pressed:Connect(function()
 end)
 
 local goals = GoalsModal.Init(mainHud)
-local goalsButton = barButton("GoalsButton", "Metas", 5, Color3.fromRGB(214, 120, 24), Color3.fromRGB(255, 206, 110))
+local goalsButton = UiKit.MenuButton(menu, "GoalsButton", "Metas", UiKit.Colors.Orange, UiKit.Icons.Goals, 4)
 goalsButton.Activated:Connect(goals.Toggle)
 goalsAction.Pressed:Connect(function()
 	if not UserInputService:GetFocusedTextBox() then
@@ -166,24 +147,22 @@ goalsAction.Pressed:Connect(function()
 	end
 end)
 -- Bolinha com a quantidade de prêmios esperando
-local badge = Instance.new("TextLabel")
+local badge = Instance.new("Frame")
 badge.Name = "Badge"
 badge.AnchorPoint = Vector2.new(0.5, 0.5)
-badge.Position = UDim2.new(1, 4, 0, 2)
-badge.Size = UDim2.fromOffset(20, 20)
-badge.BackgroundColor3 = Color3.fromRGB(232, 40, 50)
-badge.Font = Enum.Font.GothamBlack
-badge.TextSize = 13
-badge.TextColor3 = Color3.new(1, 1, 1)
+badge.Position = UDim2.new(1, -4, 0, 4)
+badge.Size = UDim2.fromOffset(24, 24)
+badge.BackgroundColor3 = UiKit.Colors.Bad
 badge.Visible = false
 badge.ZIndex = 5
 badge.Parent = goalsButton
-local badgeCorner = Instance.new("UICorner")
-badgeCorner.CornerRadius = UDim.new(1, 0)
-badgeCorner.Parent = badge
+UiKit.Corner(badge, 12)
+UiKit.Outline(badge, 2)
+local badgeText = UiKit.Label(badge, "", 16)
+badgeText.Size = UDim2.fromScale(1, 1)
 goals.SetOnBadge(function(count: number)
 	badge.Visible = count > 0
-	badge.Text = tostring(count)
+	badgeText.Text = tostring(count)
 end)
 
 task.spawn(function()

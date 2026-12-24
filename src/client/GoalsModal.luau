@@ -5,10 +5,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
-local Config = require(IFSulFolder:WaitForChild("Config"))
 local MissionCatalog = require(IFSulFolder:WaitForChild("MissionCatalog"))
 local RebirthRules = require(IFSulFolder:WaitForChild("RebirthRules"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
+
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 
 local player = Players.LocalPlayer
 local remotes = IFSulFolder:WaitForChild("Remotes")
@@ -17,11 +18,9 @@ local getRF = remotes:WaitForChild("MissionGet") :: RemoteFunction
 local claimRF = remotes:WaitForChild("MissionClaim") :: RemoteFunction
 local rebirthRF = remotes:WaitForChild("Rebirth") :: RemoteFunction
 
-local GREEN = Color3.fromRGB(70, 190, 96)
-local GRAY = Color3.fromRGB(58, 70, 84)
-local GOLD = Color3.fromRGB(255, 200, 40)
-local PURPLE = Color3.fromRGB(150, 92, 240)
-local CARD = Color3.fromRGB(26, 36, 48)
+local GREEN = UiKit.Colors.Good
+local GOLD = UiKit.Colors.Gold
+local PURPLE = UiKit.Colors.Special
 
 export type Controller = {
 	Toggle: () -> (),
@@ -45,124 +44,74 @@ local function corner(parent: Instance, radius: number)
 	make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
 end
 
-local function label(parent: Instance, text: string, size: number, color: Color3?, font: Enum.Font?): TextLabel
-	return make("TextLabel", {
+local function label(parent: Instance, text: string, size: number, color: Color3?): TextLabel
+	local result = make("TextLabel", {
 		BackgroundTransparency = 1,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, 0, 0, 0),
-		Font = font or Enum.Font.GothamBold,
+		Font = UiKit.Font,
 		TextSize = size,
-		TextColor3 = color or Config.Colors.TextPrimary,
+		TextColor3 = color or UiKit.Colors.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = true,
 		Text = text,
 	}, parent)
-end
-
-local function button(parent: Instance, text: string, color: Color3): TextButton
-	local b = make("TextButton", {
-		Size = UDim2.new(1, 0, 0, 36),
-		BackgroundColor3 = color,
-		Font = Enum.Font.GothamBlack,
-		TextSize = 15,
-		TextColor3 = Color3.new(1, 1, 1),
-		Text = text,
-	}, parent)
-	corner(b, 10)
-	return b
+	if size >= 15 then
+		UiKit.TextOutline(result, size / 11)
+	end
+	return result
 end
 
 local function card(parent: Instance, order: number): Frame
 	local frame = make("Frame", {
 		LayoutOrder = order,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, -4, 0, 0),
-		BackgroundColor3 = CARD,
+		Size = UDim2.new(1, -4, 0, 60),
+		BackgroundColor3 = UiKit.Colors.Slate:Lerp(UiKit.Colors.Well, 0.3),
 	}, parent)
-	corner(frame, 12)
+	UiKit.Skin(frame, 12, 3, 5)
 	make("UIPadding", {
 		PaddingTop = UDim.new(0, 10),
-		PaddingBottom = UDim.new(0, 10),
+		PaddingBottom = UDim.new(0, 14),
 		PaddingLeft = UDim.new(0, 12),
 		PaddingRight = UDim.new(0, 12),
 	}, frame)
-	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, frame)
+	local layout = make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, frame)
+	-- Altura pelo conteúdo. AutomaticSize deixava sem fundo o cartão cortado pela rolagem.
+	local function fit()
+		frame.Size = UDim2.new(1, -4, 0, layout.AbsoluteContentSize.Y + 24)
+	end
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fit)
+	fit()
 	return frame
 end
 
+local function button(parent: Instance, text: string, color: Color3): TextButton
+	local b = UiKit.Button(parent, text, color, 18)
+	b.Size = UDim2.new(1, 0, 0, 38)
+	return b
+end
+
 local function progress(parent: Instance, order: number, ratio: number, text: string, color: Color3)
-	local bar = make("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 20), BackgroundColor3 = Color3.fromRGB(12, 18, 26) }, parent)
-	corner(bar, 10)
-	local fill = make("Frame", { Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1), BackgroundColor3 = color, Visible = ratio > 0.02 }, bar)
-	corner(fill, 10)
-	make("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBold,
-		TextSize = 12,
-		TextColor3 = Color3.new(1, 1, 1),
-		TextStrokeTransparency = 0.5,
-		ZIndex = 2,
-		Text = text,
-	}, bar)
+	local bar, fill, barText = UiKit.Bar(parent, color, 15)
+	bar.LayoutOrder = order
+	bar.Size = UDim2.new(1, 0, 0, 24)
+	fill.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
+	fill.Visible = ratio > 0.02
+	barText.Text = text
 end
 
 function GoalsModal.Init(parent: ScreenGui): Controller
 	local state: any = nil
 	local receivedAt = 0
 
-	local backdrop = make("TextButton", {
-		Name = "GoalsBackdrop",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.5,
-		Text = "",
-		AutoButtonColor = false,
-		Visible = false,
-		ZIndex = 20,
-	}, parent)
-	local modal = make("TextButton", {
-		Name = "Goals",
-		Text = "",
-		AutoButtonColor = false,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.94, 0.88),
-		BackgroundColor3 = Config.Colors.PanelBg,
-		BackgroundTransparency = 0.04,
-	}, backdrop)
-	corner(modal, 14)
-	make("UISizeConstraint", { MaxSize = Vector2.new(820, 520) }, modal)
-	make("UIStroke", { Color = GOLD, Thickness = 1.8, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, modal)
-	make("TextLabel", {
-		Name = "Title",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 10),
-		Size = UDim2.new(1, -80, 0, 34),
-		Font = Enum.Font.GothamBlack,
-		TextSize = 20,
-		TextColor3 = Config.Colors.TextPrimary,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "Metas",
-	}, modal)
-	local close = make("TextButton", {
-		Name = "CloseButton",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 10),
-		Size = UDim2.fromOffset(36, 36),
-		BackgroundColor3 = Color3.fromRGB(38, 48, 58),
-		Font = Enum.Font.GothamBold,
-		TextSize = 16,
-		TextColor3 = Config.Colors.TextPrimary,
-		Text = "X",
-	}, modal)
-	corner(close, 8)
+	local window = UiKit.Window(parent, "Goals", "Metas", UiKit.Colors.Orange, UiKit.Icons.Goals, Vector2.new(840, 560))
+	local backdrop, modal, close = window.backdrop, window.content, window.close
 
 	local function column(name: string, x: number, width: number): ScrollingFrame
 		local frame = make("ScrollingFrame", {
 			Name = name,
-			Position = UDim2.new(x, 12, 0, 54),
-			Size = UDim2.new(width, -18, 1, -66),
+			Position = UDim2.new(x, 8, 0, 6),
+			Size = UDim2.new(width, -14, 1, -12),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			ScrollBarThickness = 5,
@@ -171,7 +120,7 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 			ScrollingDirection = Enum.ScrollingDirection.Y,
 		}, modal)
 		make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, frame)
-		make("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 6), PaddingRight = UDim.new(0, 8), PaddingLeft = UDim.new(0, 2) }, frame)
+		make("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingLeft = UDim.new(0, 4) }, frame)
 		return frame
 	end
 	local missionsColumn = column("Missions", 0, 0.56)
@@ -214,12 +163,12 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 		clear(missionsColumn)
 		header = nil
 		if not state then
-			label(missionsColumn, "Carregando missões...", 14, Config.Colors.TextMuted)
+			label(missionsColumn, "Carregando missões...", 14, UiKit.Colors.Soft)
 			return
 		end
 		local top = card(missionsColumn, 0)
-		label(top, "Missões do dia", 18, GOLD, Enum.Font.GothamBlack).LayoutOrder = 1
-		local h = label(top, headerText(), 13, Config.Colors.TextMuted)
+		label(top, "Missões do dia", 18, GOLD).LayoutOrder = 1
+		local h = label(top, headerText(), 13, UiKit.Colors.Soft)
 		h.LayoutOrder = 2
 		header = h
 		if message ~= "" then
@@ -237,7 +186,7 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 					2,
 					entry.have / m.goal,
 					if m.event == "meters" then string.format("%.1f / %d km", entry.have / 1000, m.goal / 1000) else string.format("%d / %d", entry.have, m.goal),
-					if done then GREEN else Color3.fromRGB(60, 140, 230)
+					if done then GREEN else UiKit.Colors.Main
 				)
 				if entry.claimed then
 					claimed += 1
@@ -261,14 +210,13 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 				then string.format("%d moedas  •  sequência de %d %s", state.bonus, state.streak, if state.streak == 1 then "dia" else "dias")
 				else string.format("%d moedas  •  volte amanhã para ganhar mais", state.bonus),
 			13,
-			Config.Colors.TextMuted
+			UiKit.Colors.Soft
 		).LayoutOrder = 2
 		if state.bonusClaimed then
 			label(bonus, "Resgatado! Novas missões amanhã.", 14, GREEN).LayoutOrder = 3
 		elseif claimed == #state.missions and claimed > 0 then
 			local b = button(bonus, "Resgatar prêmio", GOLD)
 			b.LayoutOrder = 3
-			b.TextColor3 = Color3.fromRGB(60, 40, 0)
 			b.Activated:Connect(function()
 				claim("bonus")
 			end)
@@ -292,7 +240,7 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 		local needKmh, needSpecies = RebirthRules.Requirement(rebirths)
 		local ready = RebirthRules.CanRebirth(rebirths, kmh, species)
 		local frame = card(rebirthColumn, 1)
-		label(frame, "Renascimento", 18, PURPLE:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Font.GothamBlack).LayoutOrder = 1
+		label(frame, "Renascimento", 18, PURPLE:Lerp(Color3.new(1, 1, 1), 0.3)).LayoutOrder = 1
 		label(frame, string.format("Você tem %d de %d", rebirths, RebirthRules.MAX), 14).LayoutOrder = 2
 		if rebirths >= RebirthRules.MAX then
 			label(frame, "Você chegou ao máximo!", 15, GOLD).LayoutOrder = 3
@@ -310,10 +258,10 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 				if rebirths == 0 then "\nLibera roubar e ser roubado" else ""
 			),
 			13,
-			Config.Colors.TextMuted
+			UiKit.Colors.Soft
 		).LayoutOrder = 5
-		label(frame, "Só a velocidade volta ao começo. Moedas, laços, álbum e estações ficam.", 12, Config.Colors.TextMuted).LayoutOrder = 6
-		local b = button(frame, if not ready then "Ainda não" elseif confirming then "Toque de novo para confirmar" else "Renascer!", if ready then PURPLE else GRAY)
+		label(frame, "Só a velocidade volta ao começo. Moedas, laços, álbum e estações ficam.", 12, UiKit.Colors.Soft).LayoutOrder = 6
+		local b = button(frame, if not ready then "Ainda não" elseif confirming then "Toque de novo para confirmar" else "Renascer!", if ready then PURPLE else UiKit.Colors.Dark)
 		b.LayoutOrder = 7
 		b.AutoButtonColor = ready
 		b.Activated:Connect(function()
@@ -380,13 +328,13 @@ function GoalsModal.Init(parent: ScreenGui): Controller
 	end
 
 	local function setVisible(visible: boolean)
+		backdrop.Visible = visible -- antes de montar: cartões criados com a janela oculta podem nascer sem fundo
 		if visible then
 			message = ""
 			confirming = false
 			renderMissions()
 			renderRebirth()
 		end
-		backdrop.Visible = visible
 	end
 	close.Activated:Connect(function()
 		setVisible(false)

@@ -16,6 +16,7 @@ local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
 local Gps = require(script.Parent:WaitForChild("Gps"))
 local LassoHud = require(script.Parent:WaitForChild("LassoHud"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 
 local player = Players.LocalPlayer
 local remotes = IFSulFolder:WaitForChild("Remotes")
@@ -25,7 +26,6 @@ local announceRE = remotes:WaitForChild("CatchAnnounce") :: RemoteEvent
 local rebornRE = remotes:WaitForChild("RebirthAnnounce") :: RemoteEvent
 
 local FLAT = Vector3.new(1, 0, 1)
-local DARK = Color3.fromRGB(16, 22, 28)
 local GREEN = LassoHud.Colors.Good
 local YELLOW = LassoHud.Colors.Warn
 local RED = LassoHud.Colors.Bad
@@ -46,7 +46,7 @@ gui.Parent = player:WaitForChild("PlayerGui")
 local column = Instance.new("Frame")
 column.Name = "Panels"
 column.BackgroundTransparency = 1
-column.Size = UDim2.fromOffset(268, 200)
+column.Size = UDim2.fromOffset(268, 260)
 column.Parent = gui
 local layout = Instance.new("UIListLayout")
 layout.Padding = UDim.new(0, 6)
@@ -60,7 +60,7 @@ type Panel = {
 	arrow: TextLabel,
 	title: TextLabel,
 	info: TextLabel,
-	stroke: UIStroke,
+	box: Frame,
 	bar: Frame,
 }
 
@@ -68,48 +68,40 @@ local function newPanel(name: string, order: number): Panel
 	local frame = Instance.new("TextButton")
 	frame.Name = name
 	frame.LayoutOrder = order
-	frame.Size = UDim2.new(1, 0, 0, 44)
-	frame.BackgroundColor3 = DARK
-	frame.BackgroundTransparency = 0.22
+	frame.Size = UDim2.new(1, 0, 0, 46)
+	frame.BackgroundColor3 = UiKit.Colors.Dark
 	frame.AutoButtonColor = false
 	frame.Text = ""
 	frame.Visible = false
 	frame.Parent = column
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1.6
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = frame
-	local function text(size: UDim2, position: UDim2, textSize: number, font: Enum.Font): TextLabel
-		local label = Instance.new("TextLabel")
+	UiKit.Skin(frame, 12, 3, 4)
+	local function text(parent: Instance, size: UDim2, position: UDim2, textSize: number): TextLabel
+		local label = UiKit.Label(parent, "", textSize)
 		label.Size = size
 		label.Position = position
-		label.BackgroundTransparency = 1
-		label.Font = font
-		label.TextSize = textSize
-		label.TextColor3 = Config.Colors.TextPrimary
 		label.TextXAlignment = Enum.TextXAlignment.Left
-		label.TextTruncate = Enum.TextTruncate.AtEnd
-		label.Text = ""
-		label.Parent = frame
+		UiKit.Fit(label, textSize, 10)
 		return label
 	end
-	local arrow = text(UDim2.fromOffset(30, 30), UDim2.fromOffset(7, 7), 28, Enum.Font.GothamBlack)
+	local box = Instance.new("Frame") -- quadro do símbolo, na cor do painel
+	box.Size = UDim2.fromOffset(32, 32)
+	box.Position = UDim2.fromOffset(6, 5)
+	box.Parent = frame
+	UiKit.Corner(box, 9)
+	UiKit.Outline(box, 2)
+	local arrow = text(box, UDim2.fromScale(1, 1), UDim2.new(), 22)
 	arrow.TextXAlignment = Enum.TextXAlignment.Center
-	arrow.TextTruncate = Enum.TextTruncate.None
 	arrow.Text = "▲"
-	local title = text(UDim2.new(1, -52, 0, 18), UDim2.fromOffset(44, 5), 14, Enum.Font.GothamBold)
-	local info = text(UDim2.new(1, -52, 0, 15), UDim2.fromOffset(44, 23), 12, Enum.Font.GothamSemibold)
-	info.TextColor3 = Config.Colors.TextMuted
+	local title = text(frame, UDim2.new(1, -54, 0, 20), UDim2.fromOffset(46, 4), 16)
+	local info = text(frame, UDim2.new(1, -54, 0, 16), UDim2.fromOffset(46, 23), 13)
+	info.TextColor3 = UiKit.Colors.Soft
 	local bar = Instance.new("Frame")
 	bar.AnchorPoint = Vector2.new(0, 1)
 	bar.Position = UDim2.new(0, 12, 1, -2)
 	bar.BorderSizePixel = 0
 	bar.Visible = false
 	bar.Parent = frame
-	return { frame = frame, arrow = arrow, title = title, info = info, stroke = stroke, bar = bar }
+	return { frame = frame, arrow = arrow, title = title, info = info, box = box, bar = bar }
 end
 
 local legendPanel = newPanel("Legend", 1)
@@ -126,17 +118,15 @@ zonePanel.arrow.Text = "S"
 local function show(panel: Panel, title: string, info: string, color: Color3)
 	panel.frame.Visible = true
 	panel.title.Text = title
-	panel.title.TextColor3 = color
 	panel.info.Text = info
-	panel.stroke.Color = color
-	panel.arrow.TextColor3 = color
+	panel.box.BackgroundColor3 = color
 end
 
 local function fit()
 	local size = gui.AbsoluteSize
 	local short = size.Y < 480
 	columnScale.Scale = if short then 0.78 else 1
-	column.Position = UDim2.fromOffset(16, if short then 54 else 70)
+	column.Position = UDim2.fromOffset(18, if short then 60 else 244)
 	maxPanels = if short then 3 else #PRIORITY
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

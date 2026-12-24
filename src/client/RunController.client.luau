@@ -9,9 +9,9 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
-local Config = require(IFSulFolder:WaitForChild("Config"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local RunState = require(script.Parent:WaitForChild("RunState"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -60,7 +60,7 @@ local panel = Instance.new("Frame")
 panel.Name = "Speedometer"
 panel.AnchorPoint = Vector2.new(0.5, 1)
 panel.Position = UDim2.new(0.5, 0, 1, -14)
-panel.Size = UDim2.fromOffset(250, 74)
+panel.Size = UDim2.fromOffset(320, 74)
 panel.BackgroundTransparency = 1
 panel.Parent = gui
 
@@ -73,43 +73,27 @@ end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
 fitPanel()
 
-local function newLabel(size: UDim2, position: UDim2, textSize: number, font: Enum.Font): TextLabel
-	local label = Instance.new("TextLabel")
-	label.Size = size
-	label.Position = position
-	label.BackgroundTransparency = 1
-	label.Font = font
-	label.TextSize = textSize
-	label.TextColor3 = Config.Colors.TextPrimary
-	label.TextStrokeColor3 = Color3.fromRGB(8, 12, 16)
-	label.TextStrokeTransparency = 0.45
-	label.Text = ""
-	label.Parent = panel
-	return label
-end
+local speedLabel = UiKit.Label(panel, "", 38)
+speedLabel.Size = UDim2.new(1, 0, 0, 40)
+local bar, fill, maxLabel = UiKit.Bar(panel, UiKit.Colors.Good, 15)
+bar.Size = UDim2.new(1, 0, 0, 26)
+bar.Position = UDim2.fromOffset(0, 45)
+local shoe = Instance.new("ImageLabel")
+shoe.Name = "Icon"
+shoe.Size = UDim2.fromOffset(52, 52)
+shoe.Position = UDim2.new(0, -30, 0.5, -28)
+shoe.BackgroundTransparency = 1
+shoe.ScaleType = Enum.ScaleType.Fit
+shoe.Image = UiKit.Icons.Speed
+shoe.ZIndex = 3
+shoe.Parent = bar
 
-local speedLabel = newLabel(UDim2.new(1, 0, 0, 38), UDim2.fromOffset(0, 0), 34, Enum.Font.GothamBlack)
-local maxLabel = newLabel(UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 54), 13, Enum.Font.GothamSemibold)
-
-local bar = Instance.new("Frame")
-bar.Size = UDim2.new(1, 0, 0, 8)
-bar.Position = UDim2.fromOffset(0, 42)
-bar.BackgroundColor3 = Color3.fromRGB(16, 22, 28)
-bar.BackgroundTransparency = 0.25
-bar.Parent = panel
-local barCorner = Instance.new("UICorner")
-barCorner.CornerRadius = UDim.new(1, 0)
-barCorner.Parent = bar
-local fill = Instance.new("Frame")
-fill.Size = UDim2.fromScale(0, 1)
-fill.Parent = bar
-local fillCorner = Instance.new("UICorner")
-fillCorner.CornerRadius = UDim.new(1, 0)
-fillCorner.Parent = fill
-
-local popup = newLabel(UDim2.new(2, 0, 0, 30), UDim2.new(-0.5, 0, 0, -40), 24, Enum.Font.GothamBlack)
+local popup = UiKit.Label(panel, "", 32)
+popup.Size = UDim2.new(2, 0, 0, 34)
+popup.Position = UDim2.new(-0.5, 0, 0, -40)
 popup.TextTransparency = 1
-popup.TextStrokeTransparency = 1
+local popupOutline = popup:FindFirstChild("TextOutline") :: UIStroke
+popupOutline.Transparency = 1
 
 local levelSound = Instance.new("Sound")
 levelSound.SoundId = "rbxasset://sounds/electronicpingshort.wav"
@@ -121,15 +105,14 @@ local function showLevelUp(kmh: number, color: Color3)
 	popup.Text = string.format("%d km/h!", kmh)
 	popup.TextColor3 = color
 	popup.TextTransparency = 0
-	popup.TextStrokeTransparency = 0.3
+	popupOutline.Transparency = 0
 	popup.Position = UDim2.new(-0.5, 0, 0, -30)
 	TweenService:Create(popup, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 		Position = UDim2.new(-0.5, 0, 0, -46),
 	}):Play()
-	TweenService:Create(popup, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.4), {
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-	}):Play()
+	local fade = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.4)
+	TweenService:Create(popup, fade, { TextTransparency = 1 }):Play()
+	TweenService:Create(popupOutline, fade, { Transparency = 1 }):Play()
 	levelSound:Play()
 end
 
@@ -144,7 +127,7 @@ local function refreshTraining()
 	local color = SpeedCurve.TrailColor(maxSpeed)
 	fill.Size = UDim2.fromScale(progress, 1)
 	fill.BackgroundColor3 = color
-	maxLabel.Text = string.format("Máxima %d km/h  •  próximo marco %d", math.floor(SpeedCurve.ToKmh(maxSpeed) + 1e-6), nextKmh)
+	maxLabel.Text = string.format("Máxima %d km/h  •  próximo %d", math.floor(SpeedCurve.ToKmh(maxSpeed) + 1e-6), nextKmh)
 	if lastMilestone and current > lastMilestone then
 		showLevelUp(current, color)
 	end
@@ -161,7 +144,7 @@ offlineLabel.AnchorPoint = Vector2.new(1, 1)
 offlineLabel.Position = UDim2.new(1, -12, 1, -8)
 offlineLabel.Size = UDim2.fromOffset(330, 18)
 offlineLabel.BackgroundTransparency = 1
-offlineLabel.Font = Enum.Font.GothamSemibold
+offlineLabel.Font = UiKit.Font
 offlineLabel.TextSize = 13
 offlineLabel.TextXAlignment = Enum.TextXAlignment.Right
 offlineLabel.TextColor3 = Color3.fromRGB(255, 196, 90)
@@ -173,8 +156,8 @@ offlineLabel.Parent = gui
 local function fitOffline()
 	local short = gui.AbsoluteSize.Y < 480
 	offlineLabel.AnchorPoint = Vector2.new(if short then 0 else 1, 1)
-	offlineLabel.Position = if short then UDim2.new(0.5, 104, 1, -6) else UDim2.new(1, -12, 1, -8)
-	offlineLabel.Size = UDim2.fromOffset(if short then 150 else 330, if short then 26 else 18)
+	offlineLabel.Position = if short then UDim2.new(0.5, 128, 1, -4) else UDim2.new(1, -12, 1, -8)
+	offlineLabel.Size = UDim2.fromOffset(if short then 112 else 330, if short then 24 else 18)
 	offlineLabel.TextSize = if short then 10 else 13
 	offlineLabel.TextWrapped = short
 	offlineLabel.TextXAlignment = if short then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right

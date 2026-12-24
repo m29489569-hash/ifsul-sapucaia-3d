@@ -7,20 +7,20 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
-local Config = require(IFSulFolder:WaitForChild("Config"))
 local CreatureCatalog = require(IFSulFolder:WaitForChild("CreatureCatalog"))
 local Mutations = require(IFSulFolder:WaitForChild("Mutations"))
 local SpeedCurve = require(IFSulFolder:WaitForChild("SpeedCurve"))
 local LassoMath = require(IFSulFolder:WaitForChild("LassoMath"))
 local CreatureModels = require(script.Parent:WaitForChild("CreatureModels"))
+local UiKit = require(script.Parent:WaitForChild("UiKit"))
 
 local LassoHud = {}
 
-local DARK = Color3.fromRGB(16, 22, 28)
-local GREEN = Color3.fromRGB(86, 214, 110)
-local YELLOW = Color3.fromRGB(255, 206, 70)
-local RED = Color3.fromRGB(240, 70, 62)
-local BLUE = Color3.fromRGB(96, 170, 255)
+local DARK = UiKit.Colors.Dark
+local GREEN = UiKit.Colors.Good
+local YELLOW = Color3.fromRGB(255, 212, 60)
+local RED = UiKit.Colors.Bad
+local BLUE = UiKit.Colors.Main
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -41,18 +41,10 @@ local function frame(parent: Instance, size: UDim2, position: UDim2, color: Colo
 	return f
 end
 
-local function label(parent: Instance, size: UDim2, position: UDim2, textSize: number, font: Enum.Font): TextLabel
-	local l = Instance.new("TextLabel")
+local function label(parent: Instance, size: UDim2, position: UDim2, textSize: number): TextLabel
+	local l = UiKit.Label(parent, "", textSize)
 	l.Size = size
 	l.Position = position
-	l.BackgroundTransparency = 1
-	l.Font = font
-	l.TextSize = textSize
-	l.TextColor3 = Config.Colors.TextPrimary
-	l.TextStrokeColor3 = Color3.fromRGB(8, 12, 16)
-	l.TextStrokeTransparency = 0.55
-	l.Text = ""
-	l.Parent = parent
 	return l
 end
 
@@ -71,31 +63,31 @@ LassoHud.Gui = gui
 
 -- ===================== Radar =====================
 
-local radar = frame(gui, UDim2.fromOffset(290, 48), UDim2.new(0.5, 0, 0, 12), DARK, 0.22)
+local radar = frame(gui, UDim2.fromOffset(290, 52), UDim2.new(0.5, 0, 0, 12), DARK)
 radar.AnchorPoint = Vector2.new(0.5, 0)
 radar.Visible = false
-corner(radar, 24)
-local radarStroke = Instance.new("UIStroke")
-radarStroke.Thickness = 1.6
-radarStroke.Parent = radar
-local arrow = label(radar, UDim2.fromOffset(38, 38), UDim2.fromOffset(6, 5), 40, Enum.Font.GothamBlack)
+UiKit.Skin(radar, 14, 3, 4)
+-- Quadro da seta, na cor da raridade
+local arrowBox = frame(radar, UDim2.fromOffset(38, 38), UDim2.fromOffset(6, 5), BLUE)
+corner(arrowBox, 10)
+UiKit.Outline(arrowBox, 2)
+local arrow = label(arrowBox, UDim2.fromScale(1, 1), UDim2.new(), 26)
 arrow.Text = "▲"
-local radarName = label(radar, UDim2.new(1, -56, 0, 20), UDim2.fromOffset(48, 6), 15, Enum.Font.GothamBold)
+local radarName = label(radar, UDim2.new(1, -60, 0, 22), UDim2.fromOffset(52, 5), 18)
 radarName.TextXAlignment = Enum.TextXAlignment.Left
-radarName.TextTruncate = Enum.TextTruncate.AtEnd
-local radarInfo = label(radar, UDim2.new(1, -56, 0, 16), UDim2.fromOffset(48, 26), 13, Enum.Font.GothamSemibold)
+UiKit.Fit(radarName, 18, 12)
+local radarInfo = label(radar, UDim2.new(1, -60, 0, 18), UDim2.fromOffset(52, 26), 14)
 radarInfo.TextXAlignment = Enum.TextXAlignment.Left
+UiKit.Fit(radarInfo, 14, 10)
 
-local hint = label(gui, UDim2.new(1, -40, 0, 24), UDim2.new(0.5, 0, 0, 66), 17, Enum.Font.GothamBold)
+local hint = label(gui, UDim2.new(1, -40, 0, 24), UDim2.new(0.5, 0, 0, 66), 17)
 hint.AnchorPoint = Vector2.new(0.5, 0)
-hint.TextStrokeTransparency = 0.25
 
 function LassoHud.SetRadar(name: string?, rarity: string?, info: string?, angle: number?)
 	radar.Visible = name ~= nil
 	if name and rarity then
 		local color = CreatureCatalog.RarityColors[rarity]
-		radarStroke.Color = color
-		arrow.TextColor3 = color
+		arrowBox.BackgroundColor3 = color
 		arrow.Rotation = math.deg(angle or 0)
 		radarName.Text = name
 		radarName.TextColor3 = color
@@ -114,29 +106,31 @@ lassoButton.Name = "LassoButton"
 lassoButton.AnchorPoint = Vector2.new(1, 1)
 lassoButton.Size = UDim2.fromOffset(92, 92)
 lassoButton.Position = UDim2.new(1, -120, 1, -96)
-lassoButton.BackgroundColor3 = Color3.fromRGB(224, 150, 40)
-lassoButton.BackgroundTransparency = 0.12
-lassoButton.Font = Enum.Font.GothamBlack
-lassoButton.TextSize = 17
+lassoButton.BackgroundColor3 = UiKit.Colors.Orange
+lassoButton.Font = UiKit.Font
+lassoButton.TextSize = 21
 lassoButton.TextColor3 = Color3.new(1, 1, 1)
 lassoButton.Text = "LAÇAR"
 lassoButton.Visible = UserInputService.TouchEnabled
 lassoButton.Parent = gui
-corner(lassoButton, 46)
+UiKit.Skin(lassoButton, 46, 3.5, 6)
+UiKit.TextOutline(lassoButton, 2.4)
 LassoHud.Button = lassoButton
 
 -- ===================== Barra de força =====================
 
-local charge = frame(gui, UDim2.fromOffset(300, 24), UDim2.new(0.5, 0, 1, -128), DARK, 0.15)
+local charge = frame(gui, UDim2.fromOffset(300, 24), UDim2.new(0.5, 0, 1, -128), DARK)
 charge.AnchorPoint = Vector2.new(0.5, 1)
 charge.Visible = false
 corner(charge, 8)
+UiKit.Outline(charge, 3)
 local chargeZone = frame(charge, UDim2.fromScale(0.1, 1), UDim2.new(), GREEN, 0.35)
 local chargeCore = frame(charge, UDim2.fromScale(0.1, 1), UDim2.new(), GREEN)
 local chargeCursor = frame(charge, UDim2.new(0, 5, 1, 10), UDim2.fromOffset(0, -5), Color3.new(1, 1, 1))
 chargeCursor.AnchorPoint = Vector2.new(0.5, 0)
 corner(chargeCursor, 3)
-local chargeText = label(charge, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, -30), 15, Enum.Font.GothamBold)
+UiKit.Outline(chargeCursor, 1.5)
+local chargeText = label(charge, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, -32), 19)
 
 local function place(f: Frame, center: number, half: number)
 	local lo = math.clamp(center - half, 0, 1)
@@ -163,24 +157,23 @@ end
 
 -- ===================== Disputa =====================
 
-local fight = frame(gui, UDim2.fromOffset(400, 118), UDim2.new(0.5, 0, 0, 70), DARK, 0.18)
+local fight = frame(gui, UDim2.fromOffset(400, 118), UDim2.new(0.5, 0, 0, 70), DARK)
 fight.AnchorPoint = Vector2.new(0.5, 0)
 fight.Visible = false
-corner(fight, 14)
-local fightStroke = Instance.new("UIStroke")
-fightStroke.Thickness = 2
-fightStroke.Parent = fight
+UiKit.Skin(fight, 16, 4, 5)
 local fightScale = Instance.new("UIScale")
 fightScale.Parent = fight
-local fightName = label(fight, UDim2.new(1, -24, 0, 20), UDim2.fromOffset(12, 8), 16, Enum.Font.GothamBlack)
+local fightName = label(fight, UDim2.new(1, -24, 0, 20), UDim2.fromOffset(12, 6), 19)
 fightName.TextXAlignment = Enum.TextXAlignment.Left
-fightName.TextTruncate = Enum.TextTruncate.AtEnd
-local staminaBack = frame(fight, UDim2.new(1, -24, 0, 10), UDim2.fromOffset(12, 32), Color3.fromRGB(44, 54, 66))
-corner(staminaBack, 5)
+UiKit.Fit(fightName, 19, 13)
+local staminaBack = frame(fight, UDim2.new(1, -24, 0, 12), UDim2.fromOffset(12, 31), UiKit.Colors.Outline)
+corner(staminaBack, 6)
+UiKit.Outline(staminaBack, 2)
 local staminaFill = frame(staminaBack, UDim2.fromScale(1, 1), UDim2.new(), BLUE)
 corner(staminaFill, 5)
-local tensionBack = frame(fight, UDim2.new(1, -24, 0, 26), UDim2.fromOffset(12, 52), Color3.fromRGB(44, 54, 66))
+local tensionBack = frame(fight, UDim2.new(1, -24, 0, 26), UDim2.fromOffset(12, 52), UiKit.Colors.Outline)
 corner(tensionBack, 6)
+UiKit.Outline(tensionBack, 2.5)
 local sweet = frame(
 	tensionBack,
 	UDim2.fromScale(LassoMath.SWEET_MAX - LassoMath.SWEET_MIN, 1),
@@ -195,7 +188,8 @@ local tensionCursor = frame(tensionBack, UDim2.new(0, 8, 1, 8), UDim2.fromOffset
 tensionCursor.AnchorPoint = Vector2.new(0.5, 0)
 tensionCursor.ZIndex = 3
 corner(tensionCursor, 4)
-local fightText = label(fight, UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 86), 17, Enum.Font.GothamBlack)
+UiKit.Outline(tensionCursor, 1.5)
+local fightText = label(fight, UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 84), 20)
 
 function LassoHud.ShowFight(species: CreatureCatalog.Species?)
 	fight.Visible = species ~= nil
@@ -204,14 +198,13 @@ function LassoHud.ShowFight(species: CreatureCatalog.Species?)
 		local color = CreatureCatalog.RarityColors[species.rarity]
 		fightName.Text = species.name
 		fightName.TextColor3 = color
-		fightStroke.Color = color
 	end
 end
 
 function LassoHud.UpdateFight(state: LassoMath.State, surgeIn: number, pulling: boolean)
 	staminaFill.Size = UDim2.fromScale(state.stamina, 1)
 	tensionCursor.Position = UDim2.new(math.clamp(state.tension, 0, 1), 0, 0, -4)
-	local message, color = "SEGURE para puxar", Config.Colors.TextPrimary
+	local message, color = "SEGURE para puxar", UiKit.Colors.Text
 	if surgeIn <= 0 then
 		message, color = "ARRANQUE! SOLTE!", RED
 	elseif surgeIn <= LassoMath.SURGE_WARNING then
@@ -223,7 +216,7 @@ function LassoHud.UpdateFight(state: LassoMath.State, surgeIn: number, pulling: 
 	elseif pulling and state.tension >= LassoMath.SWEET_MIN then
 		message, color = "Isso! Mantenha no verde", GREEN
 	elseif pulling then
-		message, color = "Puxando...", Config.Colors.TextPrimary
+		message, color = "Puxando...", UiKit.Colors.Text
 	end
 	fightText.Text = message
 	fightText.TextColor3 = color
@@ -238,7 +231,6 @@ function LassoHud.ShowDuel(title: string?, color: Color3?)
 	if title and color then
 		fightName.Text = title
 		fightName.TextColor3 = color
-		fightStroke.Color = color
 	end
 end
 
@@ -246,7 +238,7 @@ function LassoHud.UpdateDuel(progress: number, tension: number, stunned: boolean
 	staminaFill.Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)
 	tensionCursor.Position = UDim2.new(math.clamp(tension, 0, 1), 0, 0, -4)
 	local message = if isVictim then "SEGURE para se soltar e CORRA!" else "SEGURE para puxar"
-	local color = Config.Colors.TextPrimary
+	local color = UiKit.Colors.Text
 	if stunned then
 		message, color = "Escorregou! Espere...", RED
 	elseif tension > LassoMath.SWEET_MAX then
@@ -264,10 +256,11 @@ end
 
 -- ===================== Avisos =====================
 
-local toast = label(gui, UDim2.new(1, -40, 0, 30), UDim2.new(0.5, 0, 0.32, 0), 22, Enum.Font.GothamBlack)
+local toast = label(gui, UDim2.new(1, -40, 0, 30), UDim2.new(0.5, 0, 0.32, 0), 28)
 toast.AnchorPoint = Vector2.new(0.5, 0.5)
 toast.TextTransparency = 1
-toast.TextStrokeTransparency = 1
+local toastOutline = toast:FindFirstChild("TextOutline") :: UIStroke
+toastOutline.Transparency = 1
 toast.ZIndex = 5
 toast.TextWrapped = true
 local toastToken = 0
@@ -278,7 +271,7 @@ local PANELS_RIGHT = 232
 local catchCard: Frame? = nil
 local function cardScale(): number
 	local size = gui.AbsoluteSize
-	return if size.Y < 480 then math.min(0.68, (size.X - 222 - PANELS_RIGHT) / 306) else 1
+	return if size.Y < 480 then math.min(0.65, (size.X - 222 - PANELS_RIGHT) / 306) else 1
 end
 local function placeOverlays()
 	local size = gui.AbsoluteSize
@@ -287,27 +280,29 @@ local function placeOverlays()
 	local y = if short then 118 else size.Y * 0.32
 	local card = catchCard
 	if card then
-		local half = 123 * cardScale()
+		local half = 125 * cardScale()
 		local cardX = if short then (PANELS_RIGHT + size.X - 222) * 0.5 else size.X * 0.5
 		local cardY = if short then 62 + half else size.Y * 0.46
 		card.Position = UDim2.fromOffset(cardX, cardY)
 		centerX = cardX
-		y = cardY + half + (if short then 22 else 24)
+		y = cardY + half + (if short then 16 else 26)
 	end
+	toast.TextSize = if not short then 28 elseif card then 15 else 17
 	toast.Position = UDim2.fromOffset(centerX, y)
-	toast.Size = UDim2.fromOffset(if not short then size.X - 40 elseif card then size.X - PANELS_RIGHT - 230 else size.X - PANELS_RIGHT - 20, if short then 40 else 30)
+	toast.Size = UDim2.fromOffset(if not short then math.max(size.X - 600, 300) elseif card then size.X - PANELS_RIGHT - 230 else size.X - PANELS_RIGHT - 20, if short then 40 else 64)
 end
 
 function LassoHud.Toast(message: string, color: Color3?, seconds: number?)
 	toastToken += 1
 	local token = toastToken
 	toast.Text = message
-	toast.TextColor3 = color or Config.Colors.TextPrimary
+	toast.TextColor3 = color or UiKit.Colors.Text
 	toast.TextTransparency = 0
-	toast.TextStrokeTransparency = 0.25
+	toastOutline.Transparency = 0
 	task.delay(seconds or 1.8, function()
 		if token == toastToken then
-			TweenService:Create(toast, TweenInfo.new(0.35), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			TweenService:Create(toast, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+			TweenService:Create(toastOutline, TweenInfo.new(0.35), { Transparency = 1 }):Play()
 		end
 	end)
 end
@@ -327,13 +322,11 @@ function LassoHud.ShowCatch(data: any)
 		catchCard:Destroy()
 	end
 	local color = CreatureCatalog.RarityColors[species.rarity]
-	local card = frame(gui, UDim2.fromOffset(300, 246), UDim2.fromScale(0.5, 0.46), DARK, 0.06)
+	local mutation = Mutations.Get(data.mutation)
+	local cardColor = if mutation then mutation.color else color
+	local card = frame(gui, UDim2.fromOffset(300, 250), UDim2.fromScale(0.5, 0.46), UiKit.Shade(cardColor, -0.35))
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	corner(card, 16)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = color
-	stroke.Thickness = 2.6
-	stroke.Parent = card
+	UiKit.Skin(card, 18, 4, 7)
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.5
 	scale.Parent = card
@@ -345,45 +338,39 @@ function LassoHud.ShowCatch(data: any)
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Size = UDim2.new(1, -20, 0, 122)
 	viewport.Position = UDim2.fromOffset(10, 10)
-	viewport.BackgroundColor3 = color:Lerp(DARK, 0.7)
+	viewport.BackgroundColor3 = cardColor:Lerp(DARK, 0.3)
 	viewport.Parent = card
 	corner(viewport, 12)
+	UiKit.Outline(viewport, 2.5)
 	local rig = CreatureModels.Portrait(viewport, species.id, false, data.mutation)
-	local mutation = Mutations.Get(data.mutation)
-	if mutation then
-		stroke.Color = mutation.color
-		stroke.Thickness = 4
-	end
-
 	if data.isNew or data.isRecord then
-		local tag = label(card, UDim2.fromOffset(120, 24), UDim2.new(0.5, -60, 0, -12), 15, Enum.Font.GothamBlack)
+		local tag = label(card, UDim2.fromOffset(130, 30), UDim2.new(0.5, -65, 0, -16), 19)
 		tag.BackgroundTransparency = 0
-		tag.BackgroundColor3 = if data.isNew then Color3.fromRGB(214, 52, 60) else Color3.fromRGB(38, 116, 200)
+		tag.BackgroundColor3 = if data.isNew then RED else BLUE
 		tag.Text = if data.isNew then "NOVA!" else "RECORDE!"
 		tag.ZIndex = 3
 		corner(tag, 12)
+		UiKit.Outline(tag, 3)
 	end
-	local name = label(card, UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 138), 20, Enum.Font.GothamBlack)
+	local name = label(card, UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 137), 24)
 	name.Text = species.name
-	name.TextColor3 = color
-	local detail = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 165), 14, Enum.Font.GothamSemibold)
+	UiKit.Fit(name, 24, 14)
+	local detail = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 165), 16)
 	detail.Text = (if mutation then Mutations.Tag(mutation) .. "  •  " else "") .. species.rarity .. "  •  " .. CreatureCatalog.FormatMass(data.kg)
-	if mutation then
-		detail.TextColor3 = mutation.color
-	end
-	local coins = label(card, UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 186), 19, Enum.Font.GothamBlack)
+	detail.TextColor3 = UiKit.Shade(cardColor, 0.45)
+	local coins = label(card, UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 186), 23)
 	coins.Text = string.format(if data.legend then "+%d moedas" else "Vale %d moedas", data.coins)
 	coins.TextColor3 = YELLOW
-	local extra = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 214), 13, Enum.Font.GothamBold)
+	local extra = label(card, UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 214), 16)
 	if data.legend then
 		extra.Text = if data.carries then "Você liderou! Guarde a lenda logo!" else string.format("Você foi o %dº que mais ajudou", data.place)
-		extra.TextColor3 = if data.carries then GREEN else Config.Colors.TextPrimary
+		extra.TextColor3 = if data.carries then GREEN else UiKit.Colors.Text
 	elseif data.isNew then
 		extra.Text = string.format("Treino de corrida +%d%% para sempre", math.round(SpeedCurve.BONUS_PER_SPECIES * 100))
-		extra.TextColor3 = GREEN
+		extra.TextColor3 = UiKit.Shade(GREEN, 0.3)
 	else
 		extra.Text = "Leve até uma zona segura"
-		extra.TextColor3 = Config.Colors.TextPrimary
+		extra.TextColor3 = UiKit.Colors.Text
 	end
 
 	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fullScale }):Play()
@@ -415,27 +402,27 @@ local function fit()
 		return
 	end
 	local short = size.Y < 480
-	-- Em telas estreitas os botões do topo ocupam a esquerda: o radar vai para o canto direito (ou desce, em pé)
-	local narrow = size.X < 1120
+	-- No celular a fileira de botões ocupa o topo à esquerda: o radar vai para o canto direito (ou desce, em pé)
+	local narrow = short or size.X < 600
 	local corner = narrow and size.X >= 600
 	radar.AnchorPoint = Vector2.new(if corner then 1 else 0.5, 0)
-	radar.Size = UDim2.fromOffset(if short then 236 else 290, 48)
+	radar.Size = UDim2.fromOffset(if short then 236 else 300, 52)
 	radar.Position = if corner then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 60 else 12)
 	-- No canto direito a dica fica sob o radar, longe dos painéis da esquerda
 	hint.AnchorPoint = Vector2.new(if corner then 1 else 0.5, 0)
 	hint.Size = if corner then UDim2.new(0.55, 0, 0, 24) else UDim2.new(1, -40, 0, 24)
 	hint.TextXAlignment = if corner then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
-	hint.Position = if corner then UDim2.new(1, -14, 0, 56) else UDim2.new(0.5, 0, 0, if narrow then 112 else 66)
-	hint.TextSize = if short then 14 else 17
+	hint.Position = if corner then UDim2.new(1, -14, 0, 62) else UDim2.new(0.5, 0, 0, if narrow then 118 else 72)
+	hint.TextSize = if short then 15 else 20
 	-- No celular o painel de disputa ocupa o lugar do radar, longe dos painéis e dos botões da esquerda
 	fight.AnchorPoint = Vector2.new(if short then 1 else 0.5, 0)
 	fight.Position = if short then UDim2.new(1, -10, 0, 4) else UDim2.new(0.5, 0, 0, if narrow then 64 else 70)
-	fightScale.Scale = math.min(1, (size.X - 24) / 400, if short then 0.78 else 1)
+	-- 350: até onde vai a fileira de botões do topo no celular
+	fightScale.Scale = if corner then math.min(0.78, (size.X - 350) / 400) else math.min(1, (size.X - 24) / 400)
 	charge.Size = UDim2.fromOffset(math.clamp(size.X * 0.32, 190, 300), 24)
 	charge.Position = UDim2.new(0.5, 0, 1, if short then -92 else -128)
 	-- O botão de pular dos tablets é maior: o de laçar fica ao lado dele
 	lassoButton.Position = if math.min(size.X, size.Y) > 500 then UDim2.new(1, -186, 1, -96) else UDim2.new(1, -120, 1, -96)
-	toast.TextSize = if short then 16 else 22
 	placeOverlays()
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
