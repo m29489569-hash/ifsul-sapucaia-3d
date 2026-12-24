@@ -613,7 +613,7 @@ local function updateHint()
 	elseif chargeStart then
 		LassoHud.SetHint("")
 	elseif player:GetAttribute("Cargo") ~= nil and player:GetAttribute("SafeZone") == nil then
-		LassoHud.SetHint("Siga a seta verde e guarde a captura!")
+		LassoHud.SetHint("Siga o rastro verde e guarde a captura!")
 	elseif targetId then
 		LassoHud.SetHint(
 			if UserInputService.PreferredInput == Enum.PreferredInput.Touch

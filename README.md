@@ -24,9 +24,10 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 
 - 🏛️ **16 edificações reais** em escala 1:1 (portas de `2,1 m = 7,5 studs`, pé-direito de `4,8 m = 17,14 studs`), logo 3D institucional, caixa d'água, ginásio coberto, quadras esportivas, lago dos patos, estacionamentos e Av. Copacabana.
 - 🚪 **92 salas e ambientes internos mobiliados** e navegáveis a pé por todos os setores (`Setores 100–500`, `Bloco 800`, `Biblioteca`, `Sede Social` e `Educação Física`).
-- 🧭 **HUD Institucional em Luau:** detecção em tempo real da sala onde o jogador está, **Buscador de Salas e POIs (`[G]`)**, **Mapa Interativo das 3 Cidades (`[M]`)** com viagem entre estações e GPS (Sapucaia do Sul, São Leopoldo e Portão) e alternância **Dia / Noite (`[N]`)**.
+- 🧭 **HUD Institucional em Luau:** detecção em tempo real da sala onde o jogador está, **Buscador de Salas e POIs (`[G]`)**, **Mapa Interativo das 3 Cidades (`[M]`)** com teleporte para pontos descobertos e GPS (Sapucaia do Sul, São Leopoldo e Portão) e alternância **Dia / Noite (`[N]`)**.
 - 🤠 **Laço Veloz (jogo principal):** corra para ficar cada vez mais rápido (de 28 a 400 km/h), siga o radar e lace **60 criaturas**: 12 aparecem nas três cidades e cada cidade tem mais 16 só dela. Na disputa, a criatura foge arrastando você, e é preciso equilibrar a tensão da corda e desviar do trânsito. Capturas rendem moedas, laços melhores, páginas do álbum e treino mais rápido, com progresso salvo entre sessões.
-- 🚉 **Estações e zonas seguras:** 18 estações em lugares reais das 3 cidades, além do câmpus. Nelas as capturas são guardadas e viram moedas, e dá para viajar entre as já visitadas. Fora das estações, o mapa marca o destino no GPS.
+- 🚉 **Estações e zonas seguras:** 18 estações em lugares reais das 3 cidades, além do câmpus. Nelas as capturas são guardadas e viram moedas. Sem criatura nas costas, o mapa teleporta de qualquer lugar para as já descobertas; para o resto, marca o destino no GPS.
+- 🟩 **Rastro de coleta:** com uma criatura nas costas, setas verdes no chão seguem as ruas até o ponto de coleta mais próximo.
 - 🪢 **Roubo:** a captura vai nas costas, visível a todos, e outro jogador pode laçá-la em um cabo de guerra até você chegar a uma zona segura. A vítima mantém o registro no álbum e recebe 30% do valor. Quem ainda não renasceu está protegido.
 - 🔥 **Evento da lenda:** a cada 10 a 15 minutos uma criatura gigante desperta perto de uma estação de qualquer uma das três cidades e o servidor inteiro pode laçá-la junto.
 - ✨ **Mutações:** qualquer criatura pode aparecer como Filhote, Gigante, Ouro, Raio ou Arco-íris, valendo de 1,5 a 15 vezes mais.
@@ -61,7 +62,7 @@ O projeto reproduz os **38.600 m²** do terreno (~16.000 m² construídos) a par
 | `L` / `X` do controle | Abrir o **Ranking** |
 | `R` / `L1` / botão **AUTO** | Ligar ou desligar a corrida automática (vai para onde a câmera olha) |
 | `G` / tocar no painel do IFSul | Abrir **Buscador de Salas & POIs** (busca por número, nome ou apelido + ida direta, só dentro do câmpus) |
-| `M` / direcional para a esquerda | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, viagem entre estações e GPS) |
+| `M` / direcional para a esquerda | Abrir **Mapa das 3 Cidades** (Sapucaia do Sul, São Leopoldo e Portão com busca, teleporte para pontos descobertos e GPS) |
 | `N` / `Y` / botão da lua | Alternar ciclo **Dia / Noite** (ativa iluminação dos postes e interiores) |
 | `Esc` / `B` do controle | Fechar a janela aberta |
 

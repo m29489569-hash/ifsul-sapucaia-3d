@@ -15,6 +15,7 @@ local RobberyRules = require(IFSulFolder:WaitForChild("RobberyRules"))
 local SafeZones = require(IFSulFolder:WaitForChild("SafeZones"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
 local CargoRenderer = require(script.Parent:WaitForChild("CargoRenderer"))
+local CargoTrail = require(script.Parent:WaitForChild("CargoTrail"))
 local CreatureRenderer = require(script.Parent:WaitForChild("CreatureRenderer"))
 local Haptics = require(script.Parent:WaitForChild("Haptics"))
 local Gps = require(script.Parent:WaitForChild("Gps"))
@@ -290,7 +291,7 @@ local function refresh(root: BasePart)
 	local zoneId = player:GetAttribute("SafeZone")
 	local zone = if typeof(zoneId) == "string" then SafeZones.Get(zoneId) else nil
 	if zone then
-		show(zonePanel, zone.name, if zoneId == SafeZones.HOME then "Zona segura  •  toque e ache salas" else "Zona segura  •  viaje pelo Mapa", GREEN)
+		show(zonePanel, zone.name, if zoneId == SafeZones.HOME then "Zona segura  •  toque e ache salas" else "Zona segura  •  teleporte pelo Mapa", GREEN)
 	else
 		zonePanel.frame.Visible = false
 	end
@@ -298,7 +299,7 @@ local function refresh(root: BasePart)
 	local cargo = CargoRenderer.CargoOf(player)
 	local best = CargoRenderer.Best(player)
 	if best and not zone then
-		local station, distance = SafeZones.Nearest(here)
+		local station, distance = CargoTrail.Target(here)
 		local value = player:GetAttribute("CargoValue")
 		local chased = typeof(player:GetAttribute("ChaseSpeed")) == "number"
 		show(
@@ -386,3 +387,4 @@ RunService:BindToRenderStep("LacoWorldHud", Enum.RenderPriority.Camera.Value + 4
 end)
 
 CargoRenderer.Start()
+CargoTrail.Start()

@@ -65,7 +65,7 @@ ifsul-sapucaia-3d/
 │   │   ├── CityLoader.server.luau  # Carrega/descarrega tiles por raio a partir de ServerStorage.IFSulCity
 │   │   └── CampusServer.server.luau# Dia/Noite e buscador de salas (só para quem já está no câmpus)
 │   └── client/                     # -> StarterPlayer.StarterPlayerScripts.IFSul
-│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, viagem entre estações e GPS [M])
+│       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca, teleporte para pontos descobertos e GPS [M])
 │       ├── UiKit.luau                  # Tema de todas as telas: cores, fonte, ícones, botões e janelas
 │       ├── RunController.client.luau   # Corrida com embalo, reboque do laço, câmera e velocímetro
 │       ├── RunState.luau               # Estado compartilhado corrida <-> laço
@@ -75,6 +75,7 @@ ifsul-sapucaia-3d/
 │       ├── CreatureDesigns.luau        # As outras 50 criaturas, a partir de moldes
 │       ├── CreatureRenderer.luau       # Desenha criaturas e cordas a partir dos estados do servidor
 │       ├── CargoRenderer.luau          # Capturas nas costas, etiqueta e corda do roubo
+│       ├── CargoTrail.luau            # Rastro de setas até o ponto de coleta mais próximo (rota pelo TrafficGraph)
 │       ├── Rope.luau                   # Corda visual entre a mão e um ponto
 │       ├── WorldHud.client.luau        # Painéis de zona segura, carga, GPS e lenda; avisos
 │       ├── Gps.luau                    # Destino marcado no mapa
@@ -151,6 +152,7 @@ ifsul-sapucaia-3d/
 - **Tamanho de tela:** `UiKit.AutoScale(gui)` escala o ScreenGui inteiro; dentro dele calcule com `UiKit.View(gui)`, nunca com `AbsoluteSize` direto (divida por `UiKit.ScaleOf`). `IFSulHUD` não usa `AutoScale` por causa do mapa: lá cada janela tem a própria escala.
 - **Controles:** toda ação precisa de botão na tela (toque), tecla e botão do controle; mostre a tecla com `UiKit.KeyHint`.
 - **`Lassoing` é a trava única** de disputa (criatura, lenda ou roubo): bloqueia novo arremesso, loja, viagem e guardar.
+- **Teleporte:** de qualquer lugar para estações já descobertas, nunca com captura nas costas nem em disputa (`StationServer` decide; o mapa só repete a regra). O destino do rastro e do painel de carga é o mesmo: `CargoTrail.Target`.
 - **Estações:** edite `data/stations.json` e rode `python -m tools.city.place_stations`; rode também sempre que regerar uma cidade.
 - **Testar com 2 jogadores:** `StudioTestService:ExecuteMultiplayerTestAsync(2, args)` no Edit. As janelas abertas não respondem ao MCP, então o roteiro precisa estar em um Script temporário que termina com `EndTest`. `Workspace.LegendNow = true` (servidor, só no Studio) antecipa a lenda.
 - **Nunca insira ferramentas/modelos com scripts da Creator Store sem ler o código.** Todas as 12 armas antigas da loja continham malware (falsa janela "Studio Recovery" e `require` remoto no jogo publicado).

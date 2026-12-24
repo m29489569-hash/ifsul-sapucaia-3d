@@ -1,6 +1,6 @@
 --!strict
 -- Estações: monta os abrigos, reconhece quem está em zona segura, guarda as capturas,
--- desbloqueia estações visitadas e faz a viagem entre elas.
+-- desbloqueia estações visitadas e teleporta para elas (de qualquer lugar, sem captura nas costas).
 -- Atributos públicos no Player: SafeZone (id da estação), Stations ("id,id").
 
 local Players = game:GetService("Players")
@@ -18,7 +18,7 @@ local Missions = require(script.Parent:WaitForChild("Missions"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Remotes = require(script.Parent:WaitForChild("RemoteRegistry"))
 
-local TRAVEL_COOLDOWN = 2
+local TRAVEL_COOLDOWN = 4 -- cada viagem carrega um bairro inteiro
 
 local travelRF = Remotes.Function("StationTravel")
 
@@ -184,12 +184,10 @@ travelRF.OnServerInvoke = function(player: Player, stationId: unknown)
 		return { ok = false, message = "Estação não encontrada." }
 	end
 	local function refusal(): string?
-		if player:GetAttribute("SafeZone") == nil then
-			return "Vá até uma estação para viajar."
-		elseif player:GetAttribute("Lassoing") == true then
-			return "Termine a disputa antes de viajar."
+		if player:GetAttribute("Lassoing") == true then
+			return "Termine a disputa antes de teleportar."
 		elseif player:GetAttribute("Cargo") ~= nil then
-			return "Guarde suas capturas antes de viajar."
+			return "Guarde a criatura antes de teleportar."
 		elseif not profile.stations[target.id] then
 			return "Corra até lá uma vez para desbloquear."
 		elseif player:GetAttribute("SafeZone") == target.id then
@@ -203,7 +201,7 @@ travelRF.OnServerInvoke = function(player: Player, stationId: unknown)
 	end
 	local now = os.clock()
 	if now - (lastTravel[player] or -math.huge) < TRAVEL_COOLDOWN then
-		return { ok = false, message = "Aguarde um instante para viajar de novo." }
+		return { ok = false, message = "Aguarde um instante para teleportar de novo." }
 	end
 	lastTravel[player] = now
 

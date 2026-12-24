@@ -125,7 +125,7 @@ local function message(id: string): string
 		return string.format("Siga a seta até uma criatura. %s, solte no verde e depois segure para puxar.", how)
 	elseif id == "bank" then
 		return if player:GetAttribute("Cargo") ~= nil
-			then "Siga a seta da mochila até uma zona segura. Só lá a captura vira moedas."
+			then "Siga o rastro verde até uma zona segura. Só lá a captura vira moedas."
 			else "Sua captura se foi! Lace outra e leve até uma zona segura."
 	elseif id == "buy" then
 		return "Abra a Loja e compre o Tênis de Feira, na aba Tênis: você treina mais rápido."

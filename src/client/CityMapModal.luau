@@ -44,7 +44,7 @@ type SelectedTarget = {
 	city: string,
 	x: number,
 	z: number,
-	stationId: string?, -- só estações permitem viajar; o resto vira destino do GPS
+	stationId: string?, -- só estações permitem teleporte; o resto vira destino do GPS
 }
 
 type PinRecord = {
@@ -1078,10 +1078,13 @@ function CityMapModal.Init(
 		return typeof(list) == "string" and table.find(string.split(list, ","), stationId) ~= nil
 	end
 
-	-- Viajar exige estar em uma zona segura e já ter visitado o destino
-	local function canTravel(target: SelectedTarget): boolean
-		local here = player:GetAttribute("SafeZone")
-		return target.stationId ~= nil and here ~= nil and here ~= target.stationId and isUnlocked(target.stationId)
+	-- Dá para teleportar de qualquer lugar até um ponto já descoberto, desde que sem captura nas costas
+	local function canTravel(target: { stationId: string? }): boolean
+		return target.stationId ~= nil
+			and player:GetAttribute("SafeZone") ~= target.stationId
+			and player:GetAttribute("Cargo") == nil
+			and player:GetAttribute("Lassoing") ~= true
+			and isUnlocked(target.stationId)
 	end
 
 	local cityLabelAnchors: { WorldAnchorGui } = {}
@@ -1315,12 +1318,15 @@ function CityMapModal.Init(
 		selMetaLbl.Text = selectedTarget.subtitle
 		if selectedTarget.stationId then
 			selMetaLbl.Text = if not isUnlocked(selectedTarget.stationId)
-				then "Bloqueada: corra até lá uma vez"
+				then "Não descoberta: corra até lá uma vez"
 				elseif player:GetAttribute("SafeZone") == selectedTarget.stationId then "Você está aqui"
-				elseif player:GetAttribute("SafeZone") == nil then "Para viajar, entre em uma estação"
+				elseif player:GetAttribute("Cargo") ~= nil then "Guarde a criatura antes de teleportar"
 				else selectedTarget.subtitle
 		end
-		teleportBtn.Text = if canTravel(selectedTarget) then "Viajar para cá  →" else "Marcar no GPS"
+		teleportBtn.Text = if canTravel(selectedTarget)
+			then "Teleportar para cá  →"
+			elseif selectedTarget.stationId and isUnlocked(selectedTarget.stationId) and player:GetAttribute("Cargo") ~= nil then "Com criatura: só GPS"
+			else "Marcar no GPS"
 
 		local px, pz = getPlayerMeters()
 		if px and pz then
@@ -1448,7 +1454,7 @@ function CityMapModal.Init(
 		else
 			local errMsg = if ok and typeof(res) == "table" and typeof(res.message) == "string"
 				then res.message
-				else "Não foi possível viajar agora."
+				else "Não foi possível teleportar agora."
 			selMetaLbl.Text = errMsg
 			teleportBtn.Text = "Tentar novamente"
 		end
@@ -1476,6 +1482,7 @@ function CityMapModal.Init(
 
 		for idx, entry in ipairs(searchEntries) do
 			local cityMatch = (activeCityFilter == "all")
+				or (activeCityFilter == "found" and entry.stationId ~= nil and isUnlocked(entry.stationId))
 				or (activeCityFilter == "campus" and (entry.targetKey ~= nil or string.find(entry.search, "campus", 1, true) ~= nil))
 				or (entry.city == activeCityFilter)
 
@@ -1488,7 +1495,8 @@ function CityMapModal.Init(
 
 						local row = Instance.new("Frame")
 						row.Name = "Item_" .. tostring(idx)
-						row.LayoutOrder = idx
+						-- Pontos já descobertos primeiro
+						row.LayoutOrder = if entry.stationId and isUnlocked(entry.stationId) then idx - 1000 else idx
 						row.Size = UDim2.new(1, 0, 0, 48)
 						row.BackgroundColor3 = UiKit.Colors.Well
 						row.ZIndex = 35
@@ -1576,11 +1584,12 @@ function CityMapModal.Init(
 						goBtn.Font = UiKit.Font
 						goBtn.TextSize = 13
 						goBtn.TextColor3 = Color3.fromRGB(224, 252, 232)
-						goBtn.Text = "Ir"
+						local travels = canTravel(entry)
+						goBtn.Text = if travels then "Ir" else "GPS"
 						goBtn.ZIndex = 36
 						goBtn.Parent = row
 						createCorner(goBtn, 7)
-						createStroke(goBtn, Color3.fromRGB(64, 186, 92), 1, 0.45)
+						createStroke(goBtn, if travels then Color3.fromRGB(64, 186, 92) else UiKit.Colors.Outline, 1, 0.45)
 
 						local targetObj: SelectedTarget = {
 							title = entry.title,
@@ -1591,6 +1600,7 @@ function CityMapModal.Init(
 							stationId = entry.stationId,
 						}
 
+						local idle = if travels then Color3.fromRGB(28, 96, 48) else UiKit.Colors.Slate
 						local isHovered = false
 						local function syncRowStyle()
 							local isSel = (math.abs(selectedTarget.x - entry.x) <= 2 and math.abs(selectedTarget.z - entry.z) <= 2 and selectedTarget.title == entry.title)
@@ -1598,17 +1608,17 @@ function CityMapModal.Init(
 								row.BackgroundColor3 = UiKit.Colors.Slate
 								rowStroke.Color = entry.color
 								rowStroke.Transparency = 0.05
-								goBtn.BackgroundColor3 = Config.Colors.IFSulGreen
+								goBtn.BackgroundColor3 = if travels then Config.Colors.IFSulGreen else idle
 							elseif isHovered then
 								row.BackgroundColor3 = UiKit.Colors.Well
 								rowStroke.Color = UiKit.Colors.Outline
 								rowStroke.Transparency = 0.2
-								goBtn.BackgroundColor3 = Color3.fromRGB(38, 138, 64)
+								goBtn.BackgroundColor3 = UiKit.Shade(idle, 0.15)
 							else
 								row.BackgroundColor3 = UiKit.Colors.Well
 								rowStroke.Color = UiKit.Colors.Outline
 								rowStroke.Transparency = 0.35
-								goBtn.BackgroundColor3 = Color3.fromRGB(28, 96, 48)
+								goBtn.BackgroundColor3 = idle
 							end
 						end
 						table.insert(rowVisualUpdaters, syncRowStyle)
@@ -1639,7 +1649,7 @@ function CityMapModal.Init(
 
 		countPill.Text = tostring(totalMatched)
 		if q == "" then
-			listCountLbl.Text = "DESTAQUES DA REGIÃO"
+			listCountLbl.Text = if activeCityFilter == "found" then "PONTOS DESCOBERTOS" else "DESTAQUES DA REGIÃO"
 		elseif totalMatched > maxShown then
 			listCountLbl.Text = string.format("MOSTRANDO %d DE %d", shown, totalMatched)
 		else
@@ -1651,6 +1661,7 @@ function CityMapModal.Init(
 	type FilterSpec = { id: string, label: string, color: Color3, showDot: boolean }
 	local filterSpecs: { FilterSpec } = {
 		{ id = "all", label = "Todas", color = UiKit.Colors.Outline, showDot = false },
+		{ id = "found", label = "Teleporte", color = UiKit.Colors.Special, showDot = true },
 		{ id = "campus", label = "IFSul", color = Config.Colors.IFSulGreen, showDot = true },
 		{ id = "sapucaia", label = "Sapucaia", color = getCityColor("sapucaia"), showDot = true },
 		{ id = "sao_leopoldo", label = "São Leopoldo", color = getCityColor("sao_leopoldo"), showDot = true },
@@ -1675,7 +1686,7 @@ function CityMapModal.Init(
 		updateFilterStyles()
 		rebuildResultsList()
 
-		if filterId == "all" then
+		if filterId == "all" or filterId == "found" then
 			focusBoxMeters(world.minXM, world.minZM, world.maxXM, world.maxZM, 3.0)
 		elseif filterId == "campus" then
 			focusPointMeters(CityMapData.Campus.centerM.x, CityMapData.Campus.centerM.z, 12.0)
@@ -1709,7 +1720,7 @@ function CityMapModal.Init(
 		if spec.showDot then
 			local dot = Instance.new("Frame")
 			dot.Size = UDim2.fromOffset(7, 7)
-			dot.BackgroundColor3 = if spec.id == "campus" then Color3.fromRGB(122, 250, 152) else getCityBorderColor(spec.id)
+			dot.BackgroundColor3 = if spec.id == "campus" then Color3.fromRGB(122, 250, 152) elseif spec.id == "found" then spec.color else getCityBorderColor(spec.id)
 			dot.BorderSizePixel = 0
 			dot.ZIndex = 36
 			dot.Parent = fb
@@ -2305,6 +2316,16 @@ function CityMapModal.Init(
 				refreshSelectedCard()
 			end)
 		end
+	end
+
+	-- Guardou, foi roubado ou descobriu um ponto com o mapa aberto: os botões mudam junto
+	for _, attribute in ipairs({ "Cargo", "Stations", "SafeZone" }) do
+		player:GetAttributeChangedSignal(attribute):Connect(function()
+			if backdrop.Visible and not isTeleporting then
+				rebuildResultsList()
+				refreshSelectedCard()
+			end
+		end)
 	end
 
 	closeBtn.Activated:Connect(function()
