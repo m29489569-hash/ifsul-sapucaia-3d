@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local CityStyle = require(IFSulFolder:WaitForChild("CityStyle"))
+local CollisionGroups = require(script.Parent:WaitForChild("CollisionGroups"))
 local RoadGraph = require(IFSulFolder:WaitForChild("RoadGraph"))
 local CityBuildingKit = require(script.Parent:WaitForChild("CityBuildingKit"))
 local CityYards = require(script.Parent:WaitForChild("CityYards"))
@@ -255,6 +256,11 @@ local function acquireProp(template: Model, scaleFactor: number, scaleTag: strin
 	end
 
 	local m = template:Clone()
+	for _, inst in ipairs(m:GetDescendants()) do
+		if inst:IsA("BasePart") then
+			inst.CollisionGroup = CollisionGroups.CityProps
+		end
+	end
 	if math.abs(scaleFactor - 1) > 0.01 then
 		m:ScaleTo(m:GetScale() * scaleFactor)
 	end

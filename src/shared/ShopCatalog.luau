@@ -1,195 +1,102 @@
 --!strict
--- Catálogo oficial da Loja do IFSul — Câmpus Sapucaia do Sul
--- 12 armas e itens pré-prontos da Creator Store (de 100 até 10.000 moedas, ou 1 até 50 Robux).
--- Para ativar a cobrança real em Robux, crie os Produtos do Desenvolvedor no Creator Dashboard
--- (Monetização -> Produtos do Desenvolvedor) e preencha o campo `devProductId` de cada item.
+-- Catálogo da Loja de Laços. Todo item é comprado apenas com moedas ganhas no jogo.
+-- Os atributos alimentam LassoMath (servidor e cliente usam os mesmos números).
 
-export type ShopItem = {
+export type LassoItem = {
 	id: string,
 	name: string,
-	category: "Armas" | "Mobilidade" | "Especiais",
-	rarity: "Comum" | "Incomum" | "Raro" | "Épico" | "Lendário",
-	description: string,
+	rarity: string,
 	coinPrice: number,
-	robuxPrice: number,
-	devProductId: number,
-	icon: string,
+	strength: number, -- multiplica a velocidade com que a criatura cansa
+	control: number, -- divide a velocidade com que a tensão sobe
+	range: number, -- alcance máximo do arremesso (studs)
+	ropeColor: Color3,
 	accentColor: Color3,
-}
-
-local RARITY_COLORS = {
-	Comum = Color3.fromRGB(92, 184, 92),
-	Incomum = Color3.fromRGB(56, 152, 236),
-	Raro = Color3.fromRGB(168, 85, 247),
-	["Épico"] = Color3.fromRGB(236, 72, 153),
-	["Lendário"] = Color3.fromRGB(250, 204, 21),
 }
 
 local ShopCatalog = {}
 
+ShopCatalog.DefaultId = "corda_simples"
+
 ShopCatalog.Items = {
 	{
-		id = "lanterna_tatica",
-		name = "Lanterna Tática",
-		category = "Especiais",
+		id = "corda_simples",
+		name = "Corda Simples",
 		rarity = "Comum",
-		description = "Ilumina corredores e salas escuras no modo noite.",
-		coinPrice = 100,
-		robuxPrice = 1,
-		devProductId = 0,
-		icon = "",
-		accentColor = RARITY_COLORS.Comum,
+		coinPrice = 0,
+		strength = 1,
+		control = 1,
+		range = 90,
+		ropeColor = Color3.fromRGB(205, 170, 110),
+		accentColor = Color3.fromRGB(92, 184, 92),
 	},
 	{
-		id = "bloxy_cola",
-		name = "Bloxy Cola Clássica",
-		category = "Especiais",
-		rarity = "Comum",
-		description = "O clássico refrigerante do Roblox para recarregar as energias.",
-		coinPrice = 200,
-		robuxPrice = 3,
-		devProductId = 0,
-		icon = "rbxassetid://10472127",
-		accentColor = RARITY_COLORS.Comum,
-	},
-	{
-		id = "espada_classica",
-		name = "Espada Clássica",
-		category = "Armas",
-		rarity = "Comum",
-		description = "A lendária Linked Sword animada com som clássico.",
+		id = "couro_campeiro",
+		name = "Couro Campeiro",
+		rarity = "Incomum",
 		coinPrice = 350,
-		robuxPrice = 5,
-		devProductId = 0,
-		icon = "rbxassetid://18801092898",
-		accentColor = RARITY_COLORS.Comum,
+		strength = 1.15,
+		control = 1.1,
+		range = 105,
+		ropeColor = Color3.fromRGB(150, 84, 44),
+		accentColor = Color3.fromRGB(56, 152, 236),
 	},
 	{
-		id = "mola_gravidade",
-		name = "Mola de Gravidade",
-		category = "Mobilidade",
-		rarity = "Incomum",
-		description = "Salte muito mais alto pelos pátios e telhados do câmpus.",
-		coinPrice = 650,
-		robuxPrice = 8,
-		devProductId = 0,
-		icon = "rbxassetid://16619617",
-		accentColor = RARITY_COLORS.Incomum,
-	},
-	{
-		id = "mola_fogo",
-		name = "Mola de Fogo",
-		category = "Mobilidade",
-		rarity = "Incomum",
-		description = "Mola flamejante com efeito visual e impulso turbinado.",
-		coinPrice = 1000,
-		robuxPrice = 12,
-		devProductId = 0,
-		icon = "rbxassetid://17813680",
-		accentColor = RARITY_COLORS.Incomum,
-	},
-	{
-		id = "espada_lava",
-		name = "Espada de Lava",
-		category = "Armas",
+		id = "trancado_oito",
+		name = "Trançado de Oito",
 		rarity = "Raro",
-		description = "Lâmina incandescente forjada para duelos no câmpus.",
-		coinPrice = 1500,
-		robuxPrice = 15,
-		devProductId = 0,
-		icon = "rbxasset://Textures/Sword128.png",
-		accentColor = RARITY_COLORS.Raro,
+		coinPrice = 1800,
+		strength = 1.3,
+		control = 1.25,
+		range = 120,
+		ropeColor = Color3.fromRGB(226, 200, 150),
+		accentColor = Color3.fromRGB(168, 85, 247),
 	},
 	{
-		id = "pistola_laser",
-		name = "Pistola Laser Sci-Fi",
-		category = "Armas",
-		rarity = "Raro",
-		description = "Blaster futurista com disparos rápidos de energia.",
-		coinPrice = 2200,
-		robuxPrice = 20,
-		devProductId = 0,
-		icon = "rbxassetid://130093050",
-		accentColor = RARITY_COLORS.Raro,
-	},
-	{
-		id = "pistola_laser_dupla",
-		name = "Laser Duplo Hyper",
-		category = "Armas",
-		rarity = "Raro",
-		description = "Duas pistolas laser simultâneas com cadência dobrada.",
-		coinPrice = 3200,
-		robuxPrice = 25,
-		devProductId = 0,
-		icon = "rbxassetid://209727372",
-		accentColor = RARITY_COLORS.Raro,
-	},
-	{
-		id = "super_mola",
-		name = "Super Mola 3 em 1",
-		category = "Mobilidade",
+		id = "laco_minuano",
+		name = "Laço Minuano",
 		rarity = "Épico",
-		description = "Velocidade, gravidade reduzida e regeneração juntas.",
-		coinPrice = 4500,
-		robuxPrice = 30,
-		devProductId = 0,
-		icon = "rbxassetid://16619617",
-		accentColor = RARITY_COLORS["Épico"],
+		coinPrice = 7500,
+		strength = 1.5,
+		control = 1.45,
+		range = 140,
+		ropeColor = Color3.fromRGB(120, 226, 255),
+		accentColor = Color3.fromRGB(236, 72, 153),
 	},
 	{
-		id = "lanca_foguetes",
-		name = "Lança-Foguetes Clássico",
-		category = "Armas",
-		rarity = "Épico",
-		description = "Dispara foguetes explosivos pelo câmpus inteiro.",
-		coinPrice = 6200,
-		robuxPrice = 35,
-		devProductId = 0,
-		icon = "rbxassetid://90021376",
-		accentColor = RARITY_COLORS["Épico"],
-	},
-	{
-		id = "tapete_magico",
-		name = "Tapete Mágico Arco-Íris",
-		category = "Especiais",
-		rarity = "Épico",
-		description = "Voe livremente sobre todos os blocos do IFSul.",
-		coinPrice = 8000,
-		robuxPrice = 42,
-		devProductId = 0,
-		icon = "rbxassetid://223080070",
-		accentColor = RARITY_COLORS["Épico"],
-	},
-	{
-		id = "hyperlaser_supremo",
-		name = "Hyperlaser Supremo",
-		category = "Armas",
+		id = "laco_farroupilha",
+		name = "Laço Farroupilha",
 		rarity = "Lendário",
-		description = "A arma mais poderosa da loja: disparo contínuo de hyperlaser.",
-		coinPrice = 10000,
-		robuxPrice = 50,
-		devProductId = 0,
-		icon = "rbxassetid://130093050",
-		accentColor = RARITY_COLORS["Lendário"],
+		coinPrice = 30000,
+		strength = 1.8,
+		control = 1.7,
+		range = 165,
+		ropeColor = Color3.fromRGB(255, 206, 60),
+		accentColor = Color3.fromRGB(250, 204, 21),
 	},
-} :: { ShopItem }
+} :: { LassoItem }
 
-local byId: { [string]: ShopItem } = {}
-local byProductId: { [number]: ShopItem } = {}
-
+local byId: { [string]: LassoItem } = {}
 for _, item in ipairs(ShopCatalog.Items) do
 	byId[item.id] = item
-	if item.devProductId > 0 then
-		byProductId[item.devProductId] = item
-	end
 end
 
-function ShopCatalog.GetById(id: string): ShopItem?
+function ShopCatalog.GetById(id: string): LassoItem?
 	return byId[id]
 end
 
-function ShopCatalog.GetByProductId(productId: number): ShopItem?
-	return byProductId[productId]
+function ShopCatalog.GetOrDefault(id: unknown): LassoItem
+	local item = if typeof(id) == "string" then byId[id] else nil
+	return item or byId[ShopCatalog.DefaultId]
+end
+
+function ShopCatalog.DescribeStats(item: LassoItem): string
+	return string.format(
+		"Força +%d%%\nControle +%d%%\nAlcance %d m",
+		math.round((item.strength - 1) * 100),
+		math.round((item.control - 1) * 100),
+		math.round(item.range * 0.28)
+	)
 end
 
 return ShopCatalog

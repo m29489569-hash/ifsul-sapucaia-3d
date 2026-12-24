@@ -1,0 +1,130 @@
+--!strict
+-- Leitura e gravação de perfis com trava de sessão: só um servidor por vez é dono do perfil,
+-- então entrar rápido em outro servidor nunca sobrescreve progresso com dados antigos.
+-- Não depende de Players nem do DataStore real: recebe o store pronto, o que permite testar com um falso.
+
+local ProfileStore = {}
+
+ProfileStore.VERSION = 1
+-- Uma trava sem renovação por este tempo pertence a um servidor que caiu.
+ProfileStore.LOCK_STALE_SECONDS = 300
+
+export type CatchRecord = { count: number, best: number }
+export type Profile = {
+	version: number,
+	coins: number,
+	points: number, -- metros de treino acumulados (definem a velocidade máxima)
+	meters: number, -- metros realmente percorridos
+	catches: { [string]: CatchRecord },
+	lassos: { [string]: boolean },
+	equipped: string,
+}
+export type Store = {
+	UpdateAsync: (self: any, key: string, fn: (any, any) -> (any, any)) -> any,
+}
+export type LoadStatus = "ok" | "locked" | "error"
+
+local DEFAULT_LASSO = "corda_simples"
+
+local function safeNumber(v: unknown, fallback: number): number
+	if typeof(v) == "number" and v == v and v >= 0 and v < 1e15 then
+		return v
+	end
+	return fallback
+end
+
+-- Sempre devolve um perfil completo, mesmo a partir de dados vazios, antigos ou corrompidos.
+function ProfileStore.Sanitize(raw: any): Profile
+	local src = if typeof(raw) == "table" then raw else {}
+	local profile: Profile = {
+		version = ProfileStore.VERSION,
+		coins = math.floor(safeNumber(src.coins, 0)),
+		points = safeNumber(src.points, 0),
+		meters = safeNumber(src.meters, 0),
+		catches = {},
+		lassos = { [DEFAULT_LASSO] = true },
+		equipped = DEFAULT_LASSO,
+	}
+	if typeof(src.catches) == "table" then
+		for id, rec in pairs(src.catches) do
+			if typeof(id) == "string" and typeof(rec) == "table" then
+				local count = math.floor(safeNumber(rec.count, 0))
+				if count > 0 then
+					profile.catches[id] = { count = count, best = safeNumber(rec.best, 0) }
+				end
+			end
+		end
+	end
+	if typeof(src.lassos) == "table" then
+		for id, has in pairs(src.lassos) do
+			if typeof(id) == "string" and has == true then
+				profile.lassos[id] = true
+			end
+		end
+	end
+	if typeof(src.equipped) == "string" and profile.lassos[src.equipped] then
+		profile.equipped = src.equipped
+	end
+	return profile
+end
+
+function ProfileStore.Load(store: Store, userId: number, session: string, now: number): (LoadStatus, Profile?, string?)
+	local status: LoadStatus = "error"
+	local loaded: Profile? = nil
+	local ok, err = pcall(function()
+		store:UpdateAsync("User_" .. tostring(userId), function(old: any): (any, any)
+			local lock = if typeof(old) == "table" then old.lock else nil
+			if
+				typeof(lock) == "table"
+				and lock.session ~= session
+				and now - safeNumber(lock.at, 0) < ProfileStore.LOCK_STALE_SECONDS
+			then
+				status = "locked"
+				return nil, nil
+			end
+			loaded = ProfileStore.Sanitize(old)
+			status = "ok"
+			local data = table.clone(loaded :: any)
+			data.lock = { session = session, at = now }
+			return data, { userId }
+		end)
+	end)
+	if not ok then
+		return "error", nil, tostring(err)
+	end
+	return status, if status == "ok" then loaded else nil, nil
+end
+
+-- Grava somente se esta sessão ainda for dona do perfil. release = true também solta a trava.
+function ProfileStore.Save(
+	store: Store,
+	userId: number,
+	session: string,
+	now: number,
+	profile: Profile,
+	release: boolean
+): (boolean, string?)
+	local owned = false
+	local ok, err = pcall(function()
+		store:UpdateAsync("User_" .. tostring(userId), function(old: any): (any, any)
+			local lock = if typeof(old) == "table" then old.lock else nil
+			if typeof(lock) ~= "table" or lock.session ~= session then
+				owned = false
+				return nil, nil
+			end
+			owned = true
+			local data = table.clone(profile :: any)
+			data.lock = if release then nil else { session = session, at = now }
+			return data, { userId }
+		end)
+	end)
+	if not ok then
+		return false, tostring(err)
+	end
+	if not owned then
+		return false, "perfil pertence a outro servidor"
+	end
+	return true, nil
+end
+
+return ProfileStore

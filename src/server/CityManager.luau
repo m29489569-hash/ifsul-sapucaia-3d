@@ -430,10 +430,6 @@ local function buildRaycastParams(excludeInst: Instance?): RaycastParams
 			table.insert(ignore, signage)
 		end
 	end
-	local perim = Workspace:FindFirstChild("IFSul_SurvivalPerimeter")
-	if perim then
-		table.insert(ignore, perim)
-	end
 	params.FilterDescendantsInstances = ignore
 	params.IgnoreWater = true
 	return params

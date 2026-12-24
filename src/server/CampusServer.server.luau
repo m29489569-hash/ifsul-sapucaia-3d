@@ -11,7 +11,6 @@ local Workspace = game:GetService("Workspace")
 local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
-local MatchMode = require(IFSulFolder:WaitForChild("MatchMode"))
 local CityManager = require(script.Parent:WaitForChild("CityManager"))
 
 -- Cria pasta de RemoteEvents em ReplicatedStorage.IFSul.Remotes
@@ -171,8 +170,8 @@ Players.PlayerRemoving:Connect(function(player: Player)
 end)
 
 teleportRemote.OnServerEvent:Connect(function(player: Player, targetKey: unknown)
-	-- Teleporte livre [G] fica desativado durante partidas do Modo Sobrevivência
-	if MatchMode.IsSurvival() then
+	-- Enquanto disputa uma criatura no laço o jogador não pode se teleportar
+	if player:GetAttribute("Lassoing") == true then
 		return
 	end
 	if typeof(targetKey) ~= "string" then
@@ -216,8 +215,8 @@ local function isFiniteNumber(v: unknown): boolean
 end
 
 teleportCityRemote.OnServerInvoke = function(player: Player, payload: unknown)
-	if MatchMode.IsSurvival() then
-		return { ok = false, message = "Teleporte indisponível no Modo Sobrevivência." }
+	if player:GetAttribute("Lassoing") == true then
+		return { ok = false, message = "Termine a disputa do laço antes de teleportar." }
 	end
 	if typeof(payload) ~= "table" then
 		return { ok = false, message = "Destino inválido." }

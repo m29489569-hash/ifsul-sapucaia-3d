@@ -1,10 +1,9 @@
 --!strict
 -- HUD institucional do IFSul — Câmpus Sapucaia do Sul (Roblox)
 -- Exibe contador de moedas, Buscador de Salas/POIs [G],
--- alternância Dia/Noite local [N] e Sprint (Shift no PC / botão padrão no celular).
+-- Loja de Laços [B], Mapa [M] e alternância Dia/Noite local [N]. A corrida fica em RunController.
 
 local CollectionService = game:GetService("CollectionService")
-local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -20,15 +19,12 @@ local IFSulFolder = ReplicatedStorage:WaitForChild("IFSul")
 local Config = require(IFSulFolder:WaitForChild("Config"))
 local CampusData = require(IFSulFolder:WaitForChild("CampusData"))
 local ShopCatalog = require(IFSulFolder:WaitForChild("ShopCatalog"))
-local MatchMode = require(IFSulFolder:WaitForChild("MatchMode"))
 local CityMapModal = require(script.Parent:WaitForChild("CityMapModal"))
 local remotes = IFSulFolder:WaitForChild("Remotes")
 local teleportRemote = remotes:WaitForChild("TeleportToLocation") :: RemoteEvent
 local teleportCityRF = remotes:WaitForChild("TeleportToCityMap") :: RemoteFunction
 local shopGetStateRF = remotes:WaitForChild("ShopGetState") :: RemoteFunction
-local shopBuyCoinsRF = remotes:WaitForChild("ShopBuyCoins") :: RemoteFunction
-local shopBuyRobuxRF = remotes:WaitForChild("ShopBuyRobux") :: RemoteFunction
-local shopOwnedUpdatedRE = remotes:WaitForChild("ShopOwnedUpdated") :: RemoteEvent
+local shopBuyRF = remotes:WaitForChild("ShopBuyOrEquip") :: RemoteFunction
 local posterObservedRE = remotes:WaitForChild("PosterObserved") :: RemoteEvent
 
 local cityMapController: CityMapModal.CityMapController? = nil
@@ -60,6 +56,7 @@ screenGui.Name = "IFSulHUD"
 screenGui.ResetOnSpawn = false
 screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 2 -- janelas acima do radar e do velocímetro
 screenGui.Parent = playerGui
 
 -- Barra superior esquerda responsiva (Contador de Moedas + Botão Loja)
@@ -112,6 +109,7 @@ local shopBtnStroke = Instance.new("UIStroke")
 shopBtnStroke.Color = Color3.fromRGB(224, 180, 64)
 shopBtnStroke.Thickness = 1.6
 shopBtnStroke.Transparency = 0.15
+shopBtnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 shopBtnStroke.Parent = shopBtn
 
 local shopBtnPad = Instance.new("UIPadding")
@@ -141,6 +139,7 @@ local mapBtnStroke = Instance.new("UIStroke")
 mapBtnStroke.Color = Color3.fromRGB(116, 198, 255)
 mapBtnStroke.Thickness = 1.6
 mapBtnStroke.Transparency = 0.15
+mapBtnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 mapBtnStroke.Parent = mapBtn
 
 local mapBtnPad = Instance.new("UIPadding")
@@ -367,57 +366,6 @@ end
 
 updateCoinsDisplay()
 player:GetAttributeChangedSignal("Coins"):Connect(updateCoinsDisplay)
-
--- Lógica de Sprint (Shift no PC e botão padrão de correr no celular)
-local isSprinting = false
-
-local function applySprintToCharacter(char: Model?)
-	if not char then
-		return
-	end
-	if char:GetAttribute("Downed") == true then
-		return
-	end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		local multRaw = player:GetAttribute("MoveSpeedMult")
-		local mult = if typeof(multRaw) == "number" and multRaw > 0 then multRaw else 1
-		local base = if isSprinting then Config.SprintSpeed else Config.WalkSpeed
-		hum.WalkSpeed = base * mult
-	end
-end
-
-player:GetAttributeChangedSignal("MoveSpeedMult"):Connect(function()
-	applySprintToCharacter(player.Character)
-end)
-
-local function setSprinting(active: boolean)
-	isSprinting = active
-	applySprintToCharacter(player.Character)
-end
-
-player.CharacterAdded:Connect(function(char: Model)
-	char:WaitForChild("Humanoid")
-	applySprintToCharacter(char)
-end)
-
-local function handleSprintAction(_actionName: string, inputState: Enum.UserInputState, _inputObject: InputObject)
-	if inputState == Enum.UserInputState.Begin then
-		setSprinting(true)
-	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
-		setSprinting(false)
-	end
-	return Enum.ContextActionResult.Pass
-end
-
-ContextActionService:BindAction(
-	"IFSulSprint",
-	handleSprintAction,
-	true,
-	Enum.KeyCode.LeftShift,
-	Enum.KeyCode.RightShift
-)
-ContextActionService:SetTitle("IFSulSprint", "Correr")
 
 -- Lógica de Dia / Noite LOCAL (cada jogador escolhe seu horário sem afetar outros jogadores)
 local isNight = false
@@ -743,7 +691,7 @@ modalBackdrop.MouseButton1Click:Connect(function()
 end)
 
 -- ============================================================================
--- LOJA DE ARMAS E ITENS (MOEDAS + ROBUX)
+-- LOJA DE LAÇOS (MOEDAS)
 -- ============================================================================
 local shopBackdrop = Instance.new("TextButton")
 shopBackdrop.Name = "ShopBackdrop"
@@ -795,7 +743,7 @@ shopTitle.Font = Enum.Font.GothamBlack
 shopTitle.TextSize = 18
 shopTitle.TextXAlignment = Enum.TextXAlignment.Left
 shopTitle.TextColor3 = Config.Colors.TextPrimary
-shopTitle.Text = "Loja do Câmpus"
+shopTitle.Text = "Loja de Laços"
 shopTitle.ZIndex = 22
 shopTitle.Parent = shopHeader
 
@@ -858,28 +806,10 @@ local shopCloseCorner = Instance.new("UICorner")
 shopCloseCorner.CornerRadius = UDim.new(0, 8)
 shopCloseCorner.Parent = shopCloseBtn
 
--- Abas de categoria
-local tabBar = Instance.new("Frame")
-tabBar.Size = UDim2.new(1, -24, 0, 30)
-tabBar.Position = UDim2.fromOffset(12, 54)
-tabBar.BackgroundTransparency = 1
-tabBar.ZIndex = 22
-tabBar.Parent = shopModal
-
-local tabLayout = Instance.new("UIListLayout")
-tabLayout.FillDirection = Enum.FillDirection.Horizontal
-tabLayout.Padding = UDim.new(0, 6)
-tabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-tabLayout.Parent = tabBar
-
-local CATEGORIES = { "Todos", "Armas", "Mobilidade", "Especiais" }
-local activeCategory = "Todos"
-local tabButtons: { [string]: TextButton } = {}
-
 -- Grade de itens
 local shopGridFrame = Instance.new("ScrollingFrame")
-shopGridFrame.Size = UDim2.new(1, -24, 1, -130)
-shopGridFrame.Position = UDim2.fromOffset(12, 92)
+shopGridFrame.Size = UDim2.new(1, -24, 1, -96)
+shopGridFrame.Position = UDim2.fromOffset(12, 56)
 shopGridFrame.BackgroundTransparency = 1
 shopGridFrame.ScrollBarThickness = 6
 shopGridFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -888,7 +818,7 @@ shopGridFrame.ZIndex = 22
 shopGridFrame.Parent = shopModal
 
 local shopGridLayout = Instance.new("UIGridLayout")
-shopGridLayout.CellSize = UDim2.fromOffset(224, 152)
+shopGridLayout.CellSize = UDim2.fromOffset(224, 168)
 shopGridLayout.CellPadding = UDim2.fromOffset(10, 10)
 shopGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 shopGridLayout.Parent = shopGridFrame
@@ -907,7 +837,7 @@ shopToast.BackgroundColor3 = Color3.fromRGB(24, 32, 42)
 shopToast.Font = Enum.Font.GothamSemibold
 shopToast.TextSize = 12
 shopToast.TextColor3 = Config.Colors.TextMuted
-shopToast.Text = "Observe cartazes pelos corredores para ganhar moedas ou compre com Robux!"
+shopToast.Text = "Capture criaturas para ganhar moedas e comprar laços melhores."
 shopToast.ZIndex = 22
 shopToast.Parent = shopModal
 
@@ -916,6 +846,7 @@ toastCorner.CornerRadius = UDim.new(0, 7)
 toastCorner.Parent = shopToast
 
 local ownedSet: { [string]: boolean } = {}
+local equippedId = ""
 local isPurchasing = false
 
 local function setShopToast(msg: string, isOk: boolean?)
@@ -929,15 +860,20 @@ local function setShopToast(msg: string, isOk: boolean?)
 	end
 end
 
-local function updateTabStyles()
-	for cat, btn in pairs(tabButtons) do
-		local selected = (cat == activeCategory)
-		btn.BackgroundColor3 = if selected then Config.Colors.IFSulGreen else Color3.fromRGB(30, 39, 50)
-		btn.TextColor3 = if selected then Color3.new(1, 1, 1) else Config.Colors.TextMuted
+local function applyShopState(res: any)
+	if typeof(res.owned) == "table" then
+		table.clear(ownedSet)
+		for _, oid in ipairs(res.owned) do
+			ownedSet[oid] = true
+		end
+	end
+	if typeof(res.equipped) == "string" then
+		equippedId = res.equipped
 	end
 end
 
-local function rebuildShopGrid()
+local rebuildShopGrid: () -> ()
+rebuildShopGrid = function()
 	for _, child in ipairs(shopGridFrame:GetChildren()) do
 		if child:IsA("Frame") then
 			child:Destroy()
@@ -949,250 +885,138 @@ local function rebuildShopGrid()
 	shopBalanceLbl.Text = formatCoins(currentCoins)
 
 	for idx, item in ipairs(ShopCatalog.Items) do
-		if activeCategory == "Todos" or item.category == activeCategory then
-			local owned = ownedSet[item.id] == true
+		local owned = ownedSet[item.id] == true
+		local equipped = equippedId == item.id
 
-			local card = Instance.new("Frame")
-			card.Name = "Card_" .. item.id
-			card.LayoutOrder = idx
-			card.BackgroundColor3 = Color3.fromRGB(24, 32, 42)
-			card.ZIndex = 23
-			card.Parent = shopGridFrame
+		local card = Instance.new("Frame")
+		card.Name = "Card_" .. item.id
+		card.LayoutOrder = idx
+		card.BackgroundColor3 = Color3.fromRGB(24, 32, 42)
+		card.ZIndex = 23
+		card.Parent = shopGridFrame
 
-			local cardCorner = Instance.new("UICorner")
-			cardCorner.CornerRadius = UDim.new(0, 10)
-			cardCorner.Parent = card
+		local cardCorner = Instance.new("UICorner")
+		cardCorner.CornerRadius = UDim.new(0, 10)
+		cardCorner.Parent = card
 
-			local cardStroke = Instance.new("UIStroke")
-			cardStroke.Color = if owned then Config.Colors.IFSulGreen else item.accentColor
-			cardStroke.Thickness = if item.rarity == "Lendário" then 1.8 else 1.2
-			cardStroke.Transparency = 0.25
-			cardStroke.Parent = card
+		local cardStroke = Instance.new("UIStroke")
+		cardStroke.Color = if equipped then Config.Colors.IFSulGreen else item.accentColor
+		cardStroke.Thickness = if equipped then 2.2 else 1.2
+		cardStroke.Transparency = 0.25
+		cardStroke.Parent = card
 
-			-- Faixa superior de raridade
-			local accentBar = Instance.new("Frame")
-			accentBar.Size = UDim2.new(1, 0, 0, 4)
-			accentBar.BackgroundColor3 = item.accentColor
-			accentBar.BorderSizePixel = 0
-			accentBar.ZIndex = 24
-			accentBar.Parent = card
+		-- Amostra da corda na cor real do laço
+		local iconBox = Instance.new("Frame")
+		iconBox.Size = UDim2.fromOffset(44, 44)
+		iconBox.Position = UDim2.fromOffset(10, 12)
+		iconBox.BackgroundColor3 = Color3.fromRGB(16, 22, 30)
+		iconBox.ZIndex = 24
+		iconBox.Parent = card
 
-			-- Ícone do item
-			local iconBox = Instance.new("Frame")
-			iconBox.Size = UDim2.fromOffset(44, 44)
-			iconBox.Position = UDim2.fromOffset(10, 12)
-			iconBox.BackgroundColor3 = Color3.fromRGB(16, 22, 30)
-			iconBox.ZIndex = 24
-			iconBox.Parent = card
+		local iconCorner = Instance.new("UICorner")
+		iconCorner.CornerRadius = UDim.new(0, 8)
+		iconCorner.Parent = iconBox
 
-			local iconCorner = Instance.new("UICorner")
-			iconCorner.CornerRadius = UDim.new(0, 8)
-			iconCorner.Parent = iconBox
+		local ring = Instance.new("Frame")
+		ring.Size = UDim2.fromOffset(26, 26)
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.Position = UDim2.fromScale(0.5, 0.5)
+		ring.BackgroundTransparency = 1
+		ring.ZIndex = 25
+		ring.Parent = iconBox
 
-			if item.icon ~= "" then
-				local img = Instance.new("ImageLabel")
-				img.Size = UDim2.fromScale(0.84, 0.84)
-				img.AnchorPoint = Vector2.new(0.5, 0.5)
-				img.Position = UDim2.fromScale(0.5, 0.5)
-				img.BackgroundTransparency = 1
-				img.ScaleType = Enum.ScaleType.Fit
-				img.Image = item.icon
-				img.ZIndex = 25
-				img.Parent = iconBox
-			else
-				local mono = Instance.new("TextLabel")
-				mono.Size = UDim2.fromScale(1, 1)
-				mono.BackgroundTransparency = 1
-				mono.Font = Enum.Font.GothamBlack
-				mono.TextSize = 18
-				mono.TextColor3 = item.accentColor
-				mono.Text = "🔦"
-				mono.ZIndex = 25
-				mono.Parent = iconBox
-			end
+		local ringCorner = Instance.new("UICorner")
+		ringCorner.CornerRadius = UDim.new(1, 0)
+		ringCorner.Parent = ring
 
-			-- Nome + raridade
-			local nameLbl = Instance.new("TextLabel")
-			nameLbl.Size = UDim2.new(1, -66, 0, 20)
-			nameLbl.Position = UDim2.fromOffset(60, 12)
-			nameLbl.BackgroundTransparency = 1
-			nameLbl.Font = Enum.Font.GothamBold
-			nameLbl.TextSize = 13
-			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			nameLbl.TextColor3 = Config.Colors.TextPrimary
-			nameLbl.Text = item.name
-			nameLbl.ZIndex = 24
-			nameLbl.Parent = card
+		local ringStroke = Instance.new("UIStroke")
+		ringStroke.Color = item.ropeColor
+		ringStroke.Thickness = 4
+		ringStroke.Parent = ring
 
-			local rarityLbl = Instance.new("TextLabel")
-			rarityLbl.Size = UDim2.new(1, -66, 0, 16)
-			rarityLbl.Position = UDim2.fromOffset(60, 32)
-			rarityLbl.BackgroundTransparency = 1
-			rarityLbl.Font = Enum.Font.GothamSemibold
-			rarityLbl.TextSize = 11
-			rarityLbl.TextXAlignment = Enum.TextXAlignment.Left
-			rarityLbl.TextColor3 = item.accentColor
-			rarityLbl.Text = item.rarity .. " • " .. item.category
-			rarityLbl.ZIndex = 24
-			rarityLbl.Parent = card
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Size = UDim2.new(1, -66, 0, 20)
+		nameLbl.Position = UDim2.fromOffset(60, 12)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = Enum.Font.GothamBold
+		nameLbl.TextSize = 14
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.TextColor3 = Config.Colors.TextPrimary
+		nameLbl.Text = item.name
+		nameLbl.ZIndex = 24
+		nameLbl.Parent = card
 
-			-- Descrição
-			local descLbl = Instance.new("TextLabel")
-			descLbl.Size = UDim2.new(1, -20, 0, 42)
-			descLbl.Position = UDim2.fromOffset(10, 60)
-			descLbl.BackgroundTransparency = 1
-			descLbl.Font = Enum.Font.Gotham
-			descLbl.TextSize = 11
-			descLbl.TextWrapped = true
-			descLbl.TextXAlignment = Enum.TextXAlignment.Left
-			descLbl.TextYAlignment = Enum.TextYAlignment.Top
-			descLbl.TextColor3 = Config.Colors.TextMuted
-			descLbl.Text = item.description
-			descLbl.ZIndex = 24
-			descLbl.Parent = card
+		local rarityLbl = Instance.new("TextLabel")
+		rarityLbl.Size = UDim2.new(1, -66, 0, 16)
+		rarityLbl.Position = UDim2.fromOffset(60, 33)
+		rarityLbl.BackgroundTransparency = 1
+		rarityLbl.Font = Enum.Font.GothamSemibold
+		rarityLbl.TextSize = 12
+		rarityLbl.TextXAlignment = Enum.TextXAlignment.Left
+		rarityLbl.TextColor3 = item.accentColor
+		rarityLbl.Text = item.rarity
+		rarityLbl.ZIndex = 24
+		rarityLbl.Parent = card
 
-			-- Botões de compra (Moedas + Robux) ou Equipar
-			if owned then
-				local equipBtn = Instance.new("TextButton")
-				equipBtn.Size = UDim2.new(1, -20, 0, 32)
-				equipBtn.Position = UDim2.new(0, 10, 1, -40)
-				equipBtn.BackgroundColor3 = Config.Colors.IFSulGreen
-				equipBtn.Font = Enum.Font.GothamBold
-				equipBtn.TextSize = 12
-				equipBtn.TextColor3 = Color3.new(1, 1, 1)
-				equipBtn.Text = "✓ Adquirido • Pegar na Mochila"
-				equipBtn.ZIndex = 24
-				equipBtn.Parent = card
+		local statsLbl = Instance.new("TextLabel")
+		statsLbl.Size = UDim2.new(1, -20, 0, 54)
+		statsLbl.Position = UDim2.fromOffset(10, 62)
+		statsLbl.BackgroundTransparency = 1
+		statsLbl.Font = Enum.Font.Gotham
+		statsLbl.TextSize = 13
+		statsLbl.LineHeight = 1.15
+		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
+		statsLbl.TextYAlignment = Enum.TextYAlignment.Top
+		statsLbl.TextColor3 = Config.Colors.TextPrimary
+		statsLbl.Text = ShopCatalog.DescribeStats(item)
+		statsLbl.ZIndex = 24
+		statsLbl.Parent = card
 
-				local ec = Instance.new("UICorner")
-				ec.CornerRadius = UDim.new(0, 7)
-				ec.Parent = equipBtn
-
-				equipBtn.MouseButton1Click:Connect(function()
-					if isPurchasing then
-						return
-					end
-					isPurchasing = true
-					local ok, res = pcall(function()
-						return shopBuyCoinsRF:InvokeServer(item.id)
-					end)
-					isPurchasing = false
-					if ok and typeof(res) == "table" then
-						setShopToast(res.message or "Item equipado!", res.ok == true)
-					end
-				end)
-			else
-				local canAfford = currentCoins >= item.coinPrice
-
-				local coinBuyBtn = Instance.new("TextButton")
-				coinBuyBtn.Size = UDim2.new(0.56, -12, 0, 32)
-				coinBuyBtn.Position = UDim2.new(0, 10, 1, -40)
-				coinBuyBtn.BackgroundColor3 = if canAfford
-					then Config.Colors.IFSulGreen
-					else Color3.fromRGB(44, 54, 66)
-				coinBuyBtn.Font = Enum.Font.GothamBold
-				coinBuyBtn.TextSize = 12
-				coinBuyBtn.TextColor3 = if canAfford then Color3.new(1, 1, 1) else Config.Colors.TextMuted
-				coinBuyBtn.Text = formatCoins(item.coinPrice) .. " Moedas"
-				coinBuyBtn.ZIndex = 24
-				coinBuyBtn.Parent = card
-
-				local cbc = Instance.new("UICorner")
-				cbc.CornerRadius = UDim.new(0, 7)
-				cbc.Parent = coinBuyBtn
-
-				local robuxBuyBtn = Instance.new("TextButton")
-				robuxBuyBtn.Size = UDim2.new(0.44, -12, 0, 32)
-				robuxBuyBtn.Position = UDim2.new(0.56, 2, 1, -40)
-				robuxBuyBtn.BackgroundColor3 = Color3.fromRGB(32, 42, 54)
-				robuxBuyBtn.Font = Enum.Font.GothamBold
-				robuxBuyBtn.TextSize = 12
-				robuxBuyBtn.TextColor3 = Color3.fromRGB(250, 214, 92)
-				robuxBuyBtn.Text = "R$ " .. tostring(item.robuxPrice)
-				robuxBuyBtn.ZIndex = 24
-				robuxBuyBtn.Parent = card
-
-				local rbc = Instance.new("UICorner")
-				rbc.CornerRadius = UDim.new(0, 7)
-				rbc.Parent = robuxBuyBtn
-
-				local rbs = Instance.new("UIStroke")
-				rbs.Color = Color3.fromRGB(224, 180, 64)
-				rbs.Thickness = 1.1
-				rbs.Transparency = 0.25
-				rbs.Parent = robuxBuyBtn
-
-				coinBuyBtn.MouseButton1Click:Connect(function()
-					if isPurchasing then
-						return
-					end
-					isPurchasing = true
-					local ok, res = pcall(function()
-						return shopBuyCoinsRF:InvokeServer(item.id)
-					end)
-					isPurchasing = false
-					if ok and typeof(res) == "table" then
-						if typeof(res.owned) == "table" then
-							table.clear(ownedSet)
-							for _, oid in ipairs(res.owned) do
-								ownedSet[oid] = true
-							end
-						end
-						setShopToast(res.message or "", res.ok == true)
-						rebuildShopGrid()
-					else
-						setShopToast("Erro ao processar compra.", false)
-					end
-				end)
-
-				robuxBuyBtn.MouseButton1Click:Connect(function()
-					if isPurchasing then
-						return
-					end
-					isPurchasing = true
-					local ok, res = pcall(function()
-						return shopBuyRobuxRF:InvokeServer(item.id)
-					end)
-					isPurchasing = false
-					if ok and typeof(res) == "table" then
-						setShopToast(res.message or "", res.ok == true)
-					else
-						setShopToast("Erro ao iniciar compra por Robux.", false)
-					end
-				end)
-			end
+		local canAfford = currentCoins >= item.coinPrice
+		local actionBtn = Instance.new("TextButton")
+		actionBtn.Size = UDim2.new(1, -20, 0, 34)
+		actionBtn.Position = UDim2.new(0, 10, 1, -42)
+		actionBtn.Font = Enum.Font.GothamBold
+		actionBtn.TextSize = 14
+		actionBtn.ZIndex = 24
+		actionBtn.Parent = card
+		if equipped then
+			actionBtn.Text = "Em uso"
+			actionBtn.BackgroundColor3 = Color3.fromRGB(30, 62, 40)
+			actionBtn.TextColor3 = Color3.fromRGB(150, 235, 165)
+		elseif owned then
+			actionBtn.Text = "Usar"
+			actionBtn.BackgroundColor3 = Config.Colors.IFSulGreen
+			actionBtn.TextColor3 = Color3.new(1, 1, 1)
+		else
+			actionBtn.Text = formatCoins(item.coinPrice) .. " moedas"
+			actionBtn.BackgroundColor3 = if canAfford then Config.Colors.IFSulGreen else Color3.fromRGB(44, 54, 66)
+			actionBtn.TextColor3 = if canAfford then Color3.new(1, 1, 1) else Config.Colors.TextMuted
 		end
+
+		local actionCorner = Instance.new("UICorner")
+		actionCorner.CornerRadius = UDim.new(0, 7)
+		actionCorner.Parent = actionBtn
+
+		actionBtn.MouseButton1Click:Connect(function()
+			if isPurchasing or equipped then
+				return
+			end
+			isPurchasing = true
+			local ok, res = pcall(function()
+				return shopBuyRF:InvokeServer(item.id)
+			end)
+			isPurchasing = false
+			if ok and typeof(res) == "table" then
+				applyShopState(res)
+				setShopToast(res.message or "", res.ok == true)
+				rebuildShopGrid()
+			else
+				setShopToast("Não foi possível concluir. Tente de novo.", false)
+			end
+		end)
 	end
-end
-
-for _, cat in ipairs(CATEGORIES) do
-	local btn = Instance.new("TextButton")
-	btn.AutomaticSize = Enum.AutomaticSize.X
-	btn.Size = UDim2.fromOffset(0, 28)
-	btn.BackgroundColor3 = Color3.fromRGB(30, 39, 50)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.TextColor3 = Config.Colors.TextMuted
-	btn.Text = cat
-	btn.ZIndex = 22
-	btn.Parent = tabBar
-
-	local tc = Instance.new("UICorner")
-	tc.CornerRadius = UDim.new(0, 7)
-	tc.Parent = btn
-
-	local tp = Instance.new("UIPadding")
-	tp.PaddingLeft = UDim.new(0, 12)
-	tp.PaddingRight = UDim.new(0, 12)
-	tp.Parent = btn
-
-	tabButtons[cat] = btn
-	btn.MouseButton1Click:Connect(function()
-		activeCategory = cat
-		updateTabStyles()
-		rebuildShopGrid()
-	end)
 end
 
 local function setShopVisible(visible: boolean)
@@ -1202,7 +1026,6 @@ local function setShopVisible(visible: boolean)
 	shopBackdrop.Visible = visible
 	if visible then
 		modalBackdrop.Visible = false
-		updateTabStyles()
 		rebuildShopGrid()
 	end
 end
@@ -1226,56 +1049,27 @@ shopBackdrop.MouseButton1Click:Connect(function()
 	setShopVisible(false)
 end)
 
-shopOwnedUpdatedRE.OnClientEvent:Connect(function(ownedList: unknown)
-	if typeof(ownedList) == "table" then
-		table.clear(ownedSet)
-		for _, oid in ipairs(ownedList :: { string }) do
-			ownedSet[oid] = true
-		end
-		if shopBackdrop.Visible then
-			rebuildShopGrid()
-		end
-	end
-end)
-
 player:GetAttributeChangedSignal("Coins"):Connect(function()
 	if shopBackdrop.Visible then
 		rebuildShopGrid()
 	end
 end)
 
--- Carrega estado inicial de itens adquiridos
+-- Carrega os laços já comprados quando o progresso salvo terminar de carregar
 task.spawn(function()
 	local ok, res = pcall(function()
 		return shopGetStateRF:InvokeServer()
 	end)
-	if ok and typeof(res) == "table" and typeof(res.owned) == "table" then
-		table.clear(ownedSet)
-		for _, oid in ipairs(res.owned) do
-			ownedSet[oid] = true
+	if ok and typeof(res) == "table" then
+		applyShopState(res)
+		if shopBackdrop.Visible then
+			rebuildShopGrid()
 		end
 	end
 end)
 
-local function syncLobbyHudVisibility(isSurvival: boolean)
-	screenGui.Enabled = not isSurvival
-	if isSurvival then
-		setShopVisible(false)
-		setFinderVisible(false)
-		if cityMapController then
-			cityMapController.SetVisible(false)
-		end
-	end
-end
-
-syncLobbyHudVisibility(MatchMode.IsSurvival())
-MatchMode.OnChanged(syncLobbyHudVisibility)
-
 -- Atalhos de teclado
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-	if MatchMode.IsSurvival() then
-		return
-	end
 	if input.KeyCode == Enum.KeyCode.Escape then
 		if cityMapController and cityMapController.IsVisible() then
 			cityMapController.SetVisible(false)

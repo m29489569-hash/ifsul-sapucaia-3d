@@ -21,10 +21,23 @@ ifsul-sapucaia-3d/
 │   ├── shared/                     # -> ReplicatedStorage.IFSul
 │   │   ├── Config.luau             # Constantes métricas, cores institucionais, iluminação
 │   │   ├── CityStyle.luau          # Raios de streaming, materiais e categorias da malha urbana
+│   │   ├── SpeedCurve.luau         # Metros de treino -> velocidade máxima (28 a 400 studs/s ≈ km/h)
+│   │   ├── CreatureCatalog.luau    # 10 criaturas: raridade, habitat, fuga, força, recompensa
+│   │   ├── LassoMath.luau          # Regras puras do arremesso e da disputa (servidor e cliente)
+│   │   ├── RoutePath.luau          # Polilinha com distância acumulada (rotas de fuga)
+│   │   ├── ShopCatalog.luau        # Loja de Laços (somente moedas do jogo)
 │   │   ├── CampusData.luau         # GERADO por tools/sync_campus_data.py (não editar à mão)
 │   │   └── CityMapData.luau        # GERADO por tools/city/sync_city_map_data.py (não editar à mão)
 │   ├── server/                     # -> ServerScriptService.IFSul
 │   │   ├── CampusBuilder.luau      # Decodificador/construtor do mapa a partir de campus_geometry.zst.b64
+│   │   ├── ProfileStore.luau       # Leitura/gravação de perfil com trava de sessão (testável com store falso)
+│   │   ├── PlayerData.luau         # Dono do progresso: carrega, salva (90 s, saída, fechamento) e expõe Coins
+│   │   ├── ProgressServer.server.luau # Mede a corrida, dá treino, leaderstats e rastro
+│   │   ├── CreatureServer.server.luau # Aparição, arremesso, disputa e recompensa (autoridade)
+│   │   ├── RoadRoute.luau          # Rotas de fuga e pontos de calçada a partir do grafo viário
+│   │   ├── ShopServer.server.luau  # Compra e troca de laços
+│   │   ├── CollisionGroups.luau    # Jogadores atravessam uns aos outros e o mobiliário urbano
+│   │   ├── RemoteRegistry.luau     # Criação dos remotes em ReplicatedStorage.IFSul.Remotes
 │   │   ├── CityBuildingKit.luau    # Telhados, portas, janelas e detalhes (malhas Sculta) sobre os prédios dos tiles
 │   │   ├── CityYards.luau          # Muros, portões e grades na frente das casas
 │   │   ├── CampusNeighbors.server.luau # Aplica o mesmo kit às casas vizinhas do câmpus
@@ -34,7 +47,14 @@ ifsul-sapucaia-3d/
 │   │   └── CampusServer.server.luau# Dia/Noite e teleporte validado no servidor (câmpus e mapa das 3 cidades)
 │   └── client/                     # -> StarterPlayer.StarterPlayerScripts.IFSul
 │       ├── CityMapModal.luau       # Mapa vetorial interativo das 3 cidades (zoom/pan, busca e teleporte [M])
-│       └── CampusHUD.client.luau   # HUD institucional, sala atual, Buscador [G], Mapa [M] e Dia/Noite [N]
+│       ├── RunController.client.luau   # Corrida com embalo, reboque do laço, câmera e velocímetro
+│       ├── RunState.luau               # Estado compartilhado corrida <-> laço
+│       ├── LassoController.client.luau # Mira, arremesso, disputa, radar e álbum
+│       ├── LassoHud.luau               # Interface do laço
+│       ├── CreatureModels.luau         # Modelos e animação das criaturas (por código)
+│       ├── CreatureRenderer.luau       # Desenha criaturas e cordas a partir dos estados do servidor
+│       ├── AlbumModal.luau             # Álbum de criaturas
+│       └── CampusHUD.client.luau   # HUD institucional, Loja [B], Buscador [G], Mapa [M] e Dia/Noite [N]
 ├── tools/                          # Utilitários Python de manutenção
 │   ├── sync_campus_data.py         # Sincroniza data/*.json -> src/shared/CampusData.luau
 │   ├── generate_planta_baixa.py    # Gera planta-baixa técnica cotada (SVG/PNG)
@@ -80,6 +100,15 @@ ifsul-sapucaia-3d/
 5. **Validação obrigatória antes de encerrar:**
    - Use `screen_capture` (convertendo posições de `data/shots.json` via `× 3.5714`) para conferir visualmente mudanças de cena/UI.
    - Use `start_stop_play` + `get_console_output` para confirmar **zero erros de runtime** em Luau (e pare o Play ao terminar).
+
+---
+
+### Regras do jogo Laço Veloz
+
+- **Criaturas não são Instances no servidor:** `CreatureServer` guarda estado + rota + horário, e cada cliente calcula a mesma posição com `Workspace:GetServerTimeNow()`. Não replique CFrames.
+- **Disputa:** o servidor roda `LassoMath.Step` e decide o resultado; o cliente só prevê. Mudou um número em `LassoMath` ou `CreatureCatalog`? Simule antes jogadores atentos e distraídos.
+- **Progresso:** altere dados do jogador só via `PlayerData`. Campos novos precisam de valor padrão em `ProfileStore.Sanitize`. No Studio sem "Enable Studio Access to API Services" a sessão fica `offline` e nada é gravado.
+- **Nunca insira ferramentas/modelos com scripts da Creator Store sem ler o código.** Todas as 12 armas antigas da loja continham malware (falsa janela "Studio Recovery" e `require` remoto no jogo publicado).
 
 ---
 
